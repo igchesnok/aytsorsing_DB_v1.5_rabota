@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <!-- ==== [ПОСТАВКА 002] Страница «Переписка с технологом (запросы КП)»:
+         верхний блок — информация по запросу (№ зап. От., перечень деталей,
+         ссылка от технолога на черт. и 3D мод.), ниже — переписка
+         (вопрос | дата вопроса | ответ) и форма нового вопроса. ==== -->
+    <title>Переписка с технологом (запросы КП)</title>
+    <link rel="stylesheet" href="../style.css">
+    <!-- [T123] стандартный ресайз панелей (как на «Оснастка — характеристики деталей») -->
+    <link rel="stylesheet" href="../resizer.css">
+    <style>
+        /* ===== [ПОСТАВКА 002] Блок информации по запросу ===== */
+        .chat-info-grid {
+            display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline;
+            margin-bottom: 6px;
+        }
+        .chat-info-grid .ci-item { font-size: 12px; }
+        .chat-info-grid .ci-label { color: var(--muted); margin-right: 4px; }
+        .chat-info-grid b { font-size: 13px; }
+
+        /* [T125] Перечень деталей — виртуальный селект (как #pOsnastka на
+           странице «Формирование плана производства»): стили инжектит
+           common/virtual-select.js, прежние правила списка удалены.
+           Блок фильтров занимает всю строку селектора (.chat-info-grid
+           — flex с переносом строк). */
+        #chSelectorRow .filters-block { flex: 1 1 100%; width: 100%; }
+
+        /* Ссылка от технолога */
+        #chSsylka { font-size: 12px; }
+        #chSsylka a { color: #0969da; word-break: break-all; }
+        #chSsylka .empty-text { color: var(--muted); font-style: italic; }
+
+        /* Полный текст выбранного вопроса/ответа */
+        #chSelected {
+            display: none; margin-top: 6px; border: 1px solid var(--border);
+            border-radius: 6px; padding: 6px 10px; font-size: 12px; line-height: 1.5;
+            background: #fafbfc; max-height: 340px; overflow: auto; /* [ПОСТАВКА 003] выше — с миниатюрами */
+        }
+        #chSelected .sel-head { font-weight: 700; color: var(--muted); margin: 4px 0 2px; }
+
+        /* Новый вопрос */
+        #chNewQuestion {
+            width: 100%; box-sizing: border-box; padding: 5px 7px;
+            border: 1px solid var(--border); border-radius: 4px;
+            font-size: 12px; font-family: inherit; resize: vertical;
+        }
+        .chat-send-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+        #chPismoHint { font-size: 11px; color: var(--muted); font-style: italic; }
+        .chat-locked-note {
+            display: none; margin-top: 6px; padding: 5px 8px; font-size: 12px;
+            color: #a04a00; background: #ffe0c2; border: 1px solid #e08a3c; border-radius: 4px;
+        }
+
+        /* ===== [ПОСТАВКА 003] Изображения в переписке: тулбар прикрепления,
+              миниатюры, подсветка перетаскивания, лайтбокс ===== */
+        .chat-img-toolbar { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+        .chat-img-hint { font-size: 11px; color: var(--muted); font-style: italic; }
+        .chat-img-previews, .chat-saved-imgs { display: none; flex-wrap: wrap; gap: 8px; margin: 6px 0 2px; }
+        .chat-img-thumb { position: relative; width: 74px; text-align: center; cursor: zoom-in; }
+        .chat-img-thumb img {
+            width: 72px; height: 54px; object-fit: cover; display: block;
+            border: 1px solid var(--border); border-radius: 4px; background: #fff;
+        }
+        .chat-img-thumb img:hover { border-color: #0b57d0; }
+        .chat-img-del {
+            position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; line-height: 14px;
+            text-align: center; background: #cf222e; color: #fff; border-radius: 50%;
+            font-size: 10px; cursor: pointer; user-select: none;
+        }
+        .chat-img-cap { font-size: 10px; color: var(--muted); margin-top: 2px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        fieldset.chat-img-drag { outline: 2px dashed #0b57d0; outline-offset: -3px; background: #f3f8ff; }
+        .chat-lightbox {
+            position: fixed; inset: 0; background: rgba(20,24,28,.82); z-index: 9999;
+            display: flex; align-items: center; justify-content: center; flex-direction: column;
+            gap: 8px; cursor: zoom-out;
+        }
+        .chat-lightbox img { max-width: 92vw; max-height: 88vh; border-radius: 6px;
+            box-shadow: 0 8px 40px rgba(0,0,0,.5); background: #fff; }
+        .chat-lightbox-cap { color: #eaeef2; font-size: 12px; }
+        .chat-lightbox-nav {
+            position: fixed; top: 50%; transform: translateY(-50%); width: 40px; height: 64px;
+            font-size: 28px; color: #fff; background: rgba(255,255,255,.12);
+            border: none; border-radius: 8px; cursor: pointer;
+        }
+        .chat-lightbox-prev { left: 14px; }
+        .chat-lightbox-next { right: 14px; }
+        .chat-lightbox-nav:hover { background: rgba(255,255,255,.28); }
+    </style>
+</head>
+<body>
+<div class="app">
+    <header class="app-header">
+        <h1>💬 Переписка с технологом по запросу КП</h1>
+        <div id="toast" class="toast hidden"></div>
+        <div id="wsStatus" class="ws-status disconnected">⚫ Offline</div>
+    </header>
+    <main class="content" style="padding: 8px; display: flex; flex-direction: column; gap: 8px; overflow: auto;">
+
+        <!-- ===== ВЕРХНИЙ БЛОК: информация по запросу ===== -->
+        <fieldset id="chInfoFieldset">
+            <legend>Запрос</legend>
+
+            <!-- Выбор запроса (только когда страница открыта без ?id=).
+                 [T125] Блок фильтров списка запросов — конструктивно и по
+                 интерфейсу как на странице «Вопросы технологу — ответы
+                 (запросы КП)»: .filter-section с .filter-group «метка +
+                 поле поиска + кнопка ×», КАЖДОЕ ПОЛЕ ФИЛЬТРУЕТСЯ ОТДЕЛЬНО
+                 (поля не сливаются): вопрос / ответ переписки запроса,
+                 № чертежа / наименование деталей запроса (kp -> plan ->
+                 osnastka). Общий filters-collapse.js оборачивает секцию
+                 в .filters-block с шапкой .filters-header («Фильтры» +
+                 кнопка ▲/▼, состояние в localStorage). ЕДИНСТВЕННОЕ
+                 ОТЛИЧИЕ от страницы технолога: кнопка «Сбросить все
+                 фильтры» (#btnClearTechFilters) вынесена в ПОСТОЯННО
+                 ВИДИМУЮ шапку, СЛЕВА от #btnFiltersToggle — механизм
+                 [data-filters-clear] (filters-collapse.js, T125). -->
+            <div class="chat-info-grid" id="chSelectorRow" style="display: none;">
+                <div class="filter-section" id="chatFilters">
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap; width: 100%;">
+                        <div class="filter-col" style="flex: 1 1 300px; min-width: 240px;">
+                            <div class="filter-group">
+                                <label>Вопрос:</label>
+                                <input type="text" id="fltChatVopros" placeholder="Поиск...">
+                                <button class="filter-clear" id="btnClearChatVopros" title="Очистить">×</button>
+                            </div>
+                            <div class="filter-group">
+                                <label>Ответ:</label>
+                                <input type="text" id="fltChatOtvet" placeholder="Поиск...">
+                                <button class="filter-clear" id="btnClearChatOtvet" title="Очистить">×</button>
+                            </div>
+                        </div>
+                        <div class="filter-col" style="flex: 1 1 300px; min-width: 240px;">
+                            <div class="filter-group">
+                                <label>№ детали:</label>
+                                <input type="text" id="fltChatNdet" placeholder="Поиск...">
+                                <button class="filter-clear" id="btnClearChatNdet" title="Очистить">×</button>
+                            </div>
+                            <div class="filter-group">
+                                <label>Наименование:</label>
+                                <input type="text" id="fltChatNaim" placeholder="Поиск...">
+                                <button class="filter-clear" id="btnClearChatNaim" title="Очистить">×</button>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- [T125] кнопка уходит в шапку .filters-header (слева от
+                         #btnFiltersToggle) и остаётся видимой при свёрнутых
+                         фильтрах — filters-collapse.js, [data-filters-clear] -->
+                    <button class="btn btn-sm" id="btnClearTechFilters" data-filters-clear
+                        style="margin-left: auto;">Сбросить все фильтры</button>
+                </div>
+                <div class="ci-item">
+                    <span class="ci-label">Выберите запрос (чат доступен, когда ссылка шага 2 сохранена):</span>
+                    <select id="chZaprosSelect" style="min-width: 420px; font-size: 12px; padding: 3px 5px;">
+                        <option value="">— загрузка… —</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="chat-info-grid">
+                <div class="ci-item"><span class="ci-label">№ зап. От.:</span><b id="chNomer">—</b></div>
+                <div class="ci-item"><span class="ci-label">Технолог:</span><span id="chTech">—</span></div>
+            </div>
+
+            <div class="ci-item" style="font-size: 12px;">
+                <span class="ci-label" style="color: var(--muted);">Перечень деталей:</span>
+                <!-- [T125] виртуальный селект деталей (как #pOsnastka на
+                     странице «Формирование плана производства»): клик/ввод —
+                     поиск по деталям запроса, при ВЫБОРЕ строки
+                     «№ чертежа — наименование» вставляется в текст нового
+                     вопроса (#chNewQuestion) в позицию курсора -->
+                <div id="chDetali"></div>
+            </div>
+
+            <div class="ci-item" style="font-size: 12px; margin-top: 6px;">
+                <span class="ci-label" style="color: var(--muted);">Ссылка от технолога на черт. и 3D мод.:</span>
+                <div id="chSsylka"><span class="empty-text">—</span></div>
+            </div>
+
+            <div class="chat-locked-note" id="chLockedNote">
+                ⚠ Чат недоступен: ссылка от технолога на чертежи и 3D-модели не сохранена
+                (шаг 2 «Ссылка от технолога» на странице запросов не выполнен).
+            </div>
+        </fieldset>
+
+        <!-- ===== [T123] ПАНЕЛИ: слева таблица переписки, справа форма вопроса.
+             Стандартная компоновка страниц приложения (образец «Оснастка —
+             характеристики деталей»): .table-panel + .resizer + .form-panel
+             (ресайз — общий initResizers()); полный текст выбранной записи —
+             в правой панели над формой. [T124] Режимы: клик по заголовку
+             таблицы — форма нового вопроса («📤 Отправить вопрос» = добавить),
+             клик по строке — просмотр записи; «✖» удаляет запись целиком
+             (вопрос, ответ и прикреплённые файлы). ===== -->
+        <div class="panel">
+            <div class="table-panel">
+                <div class="toolbar">
+                    <!-- [T124] клик по заголовку таблицы — режим нового вопроса,
+                         клик по строке — просмотр записи -->
+                    <h3 class="table-title">Переписка (вопросы — ответы) <span class="hint">клик по заголовку — новый вопрос · клик по строке — просмотр</span></h3>
+                    <div class="toolbar-btns">
+                        <button class="btn btn-danger" id="btnChatDel" data-crud="del" title="Выберите запись в переписке" disabled>✖</button>
+                        <button class="btn btn-sm" id="btnChatRefresh" title="Обновить переписку">⟳</button>
+                    </div>
+                </div>
+                <div id="chatMsgs" class="vtable-container" style="flex: 1 1 auto; min-height: 240px; border: 1px solid var(--border);"></div>
+            </div>
+
+            <!-- Вертикальный ресайз -->
+            <div class="resizer"></div>
+
+            <!-- ПРАВАЯ ПАНЕЛЬ: полный текст выбранного вопроса + форма вопроса -->
+            <div class="form-panel form-wide">
+                <!-- Полный текст выбранной пары вопрос/ответ -->
+                <div id="chSelected"></div>
+
+                <!-- ===== НОВЫЙ ВОПРОС ===== -->
+                <fieldset id="newQuestionFieldset">
+                    <legend id="newQuestionLegend">Новый вопрос технологу</legend>
+                    <textarea id="chNewQuestion" rows="3"
+                        placeholder="Текст вопроса технологу (запись сохранится в переписке, письмо с текстом вопроса и информацией по запросу уйдёт технологу на почту). Можно приложить изображения — перетащить на форму, вставить Ctrl+V или кнопкой ниже"></textarea>
+                    <!-- [ПОСТАВКА 003] Изображения вопроса: перетаскивание на форму,
+                         вставка из буфера (Ctrl+V) и выбор файла кнопкой -->
+                    <div class="chat-img-toolbar">
+                        <button class="btn btn-sm" id="btnChatImg" type="button"
+                            title="Прикрепить изображения (или перетащите их на эту форму, или вставьте из буфера Ctrl+V)">📎 Изображение</button>
+                        <input type="file" id="chImgInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple style="display: none;">
+                        <span class="chat-img-hint">Изображения: перетащите на эту форму или вставьте из буфера (Ctrl+V) — большие сжимаются автоматически</span>
+                    </div>
+                    <div id="chImgPreviews" class="chat-img-previews"></div>
+                    <div class="chat-send-row">
+                        <button class="btn btn-primary" id="btnSendQuestion">📤 Отправить вопрос</button>
+                        <span id="chPismoHint">Вопрос сохраняется в переписке по запросу; письмо технологу отправляется автоматически, приложенные изображения вкладываются в письмо.</span>
+                    </div>
+                </fieldset>
+            </div>
+        </div>
+
+    </main>
+</div>
+<script type="module" src="../js/app-zapros-chat.js"></script>
+</body>
+</html>

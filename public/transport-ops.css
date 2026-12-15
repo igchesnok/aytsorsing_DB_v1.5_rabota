@@ -1,0 +1,346 @@
+/* ===== public/transport-ops.css ===== */
+/* ============================================================
+   transport-ops.css  СТИЛИ ДЛЯ РЕДАКТОРА ТРАНСПОРТНЫХ ОПЕРАЦИЙ
+   ============================================================ */
+
+/* ===== ВЕРХНЯЯ ПАНЕЛЬ ===== */
+.transport-topbar {
+  display: flex;
+  justify-content: space-between;
+
+  padding: 4px 8px;
+  background: #e6f3ff;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.transport-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.transport-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+
+
+
+/* ===== ФОРМА ТРАНСПОРТНОЙ ОПЕРАЦИИ ===== */
+.transport-form {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.transport-form fieldset {
+  margin-bottom: 0px;
+}
+
+.transport-form fieldset legend {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+/* ===== ПАРАМЕТРЫ ПЕРЕВОЗКИ (сетка) ===== */
+.param-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.param-grid fieldset {
+  margin: 0;
+}
+
+.param-buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  justify-content: center;
+}
+
+/* ===== ТАБЛИЦЫ ВНУТРИ ВКЛАДОК ===== */
+.transport-table-block {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  min-height: 150px;
+}
+
+.transport-table-block .vtable-container {
+  flex: 1;
+  min-height: 100px;
+}
+
+/* ===== КНОПКИ ПЕРЕМЕЩЕНИЯ ===== */
+.transport-move-btns {
+  display: flex;
+  gap: 1px;
+  justify-content: center;
+  margin: 0px 0;
+}
+
+/* ===== КНОПКИ CRUD ===== */
+.transport-crud-btns {
+  display: flex;
+  gap: 3px;
+  justify-content: center;
+  padding: 2px;
+  border-top: 1px solid var(--border);
+  margin-top: 0x;
+}
+
+/* ===== ДОКУМЕНТЫ ===== */
+.document-buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+
+/* ===== АДАПТИВНОСТЬ ===== */
+@media (max-width: 1200px) {
+  .param-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .transport-topbar {
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
+/* ✅ ТИПЫ ГРУЗА: комбо «Наименование» (свободный ввод + список истории) */
+.combo { position: relative; }
+.combo input { width: 100%; box-sizing: border-box; padding-right: 26px; }
+/* ✅ T21: кнопка развернуть/свернуть списка (как у стандартного селекта) */
+.combo-toggle {
+  position: absolute; right: 2px; top: 50%; transform: translateY(-50%);
+  width: 22px; height: calc(100% - 4px); border: none; background: transparent;
+  cursor: pointer; color: #5b6773; font-size: 10px; line-height: 1; padding: 0;
+  display: flex; align-items: center; justify-content: center; z-index: 2;
+}
+.combo-toggle:hover { background: #e2e9f0; border-radius: 3px; }
+.combo-list {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 50;
+  background: #fff; border: 1px solid #c8d0d8; border-top: none;
+  max-height: 220px; overflow-y: auto; box-shadow: 0 6px 16px rgba(0,0,0,.18);
+}
+.combo-item { padding: 6px 10px; cursor: pointer; font-size: 13px; }
+.combo-item:hover { background: #eef4fb; }
+
+/* ✅ ТИПЫ ГРУЗА: модальное окно «Параметры заготовки» */
+.poz-params-overlay { position: fixed; inset: 0; background: rgba(20,30,40,.45); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+.poz-params-overlay.hidden { display: none; }
+.poz-params-window { background: #fff; border-radius: 8px; padding: 16px 20px; width: 430px; max-width: 95vw; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+.poz-params-window h3 { margin: 0 0 6px; font-size: 15px; }
+.poz-params-info { margin: 0 0 10px; color: #555; font-size: 13px; }
+.poz-params-window fieldset { border: 1px solid #c8d0d8; border-radius: 6px; margin-bottom: 10px; padding: 8px 10px; }
+.poz-params-window legend { font-size: 12px; color: #666; padding: 0 4px; }
+.poz-params-window label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
+.poz-params-window input { width: 140px; }
+.poz-params-hint { font-size: 12px; color: #888; margin: 4px 0 10px; }
+.poz-params-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* ✅ T18 ПАРАМЕТРЫ (VBA cbListKomment): строка конструктора комментария */
+.treb-row { display: flex; gap: 8px; align-items: flex-start; }
+.treb-row .combo { flex: 1 1 auto; }
+.treb-row .btn { flex: 0 0 auto; white-space: nowrap; }
+
+/* ✅ T39-C: WYSIWYG-редактор текста СЗ (модалка «Редактирование текста СЗ») */
+.szl-btn { border: 1px solid #c8d0d8; background: #f7f9fb; border-radius: 5px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; color: #24313d; line-height: 1.2; }
+.szl-btn:hover { background: #e8eef4; }
+.szl-btn.szl-on { background: #2f6f9f; color: #fff; border-color: #2f6f9f; }
+.szl-btn:active { transform: translateY(1px); }
+#szLetterEditor:focus { border-color: #2f6f9f; }
+
+/* ✅ T44: вкладка «Документы» — каждый документ в ОДНОЙ строке:
+   номер, дата, ID, Создать / Редактировать / Открыть сайт с документом */
+/* ✅ T44: на активной вкладке «Документы» панель формы шире (520 -> 800),
+   чтобы строка документа (номер, дата, ID, 3 кнопки) помещалась ЦЕЛИКОМ;
+   :has() поддерживается Яндекс Браузером (Chromium). */
+.transport-form.form-wide:has(#tabDokumenty.active) { width: 800px; }
+#tabDokumenty fieldset {
+  overflow-x: auto;            /* страховка: узкое окно — строки не переносятся */
+  min-width: 0;                /* fieldset в Chromium: min-width:min-content по умолчанию */
+}
+.doc-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-bottom: 6px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.doc-row .doc-name {
+  flex: none;                  /* ширина по содержимому — без обрезки */
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  text-align: right;
+  white-space: nowrap;
+}
+.doc-row input[type="text"],
+.doc-row input[type="date"] {
+  flex: none;
+  width: 96px;
+  min-width: 96px;
+  padding: 3px 5px;
+  font-size: 12px;
+}
+.doc-row input[type="date"] { width: 100px; min-width: 100px; }
+.doc-row .doc-id {
+  flex: none;
+  width: 68px;
+  min-width: 68px;
+  padding: 3px 5px;
+  font-size: 12px;
+}
+.doc-row .btn {
+  flex: none;
+  font-size: 12px;
+  padding: 3px 5px;
+}
+.doc-row .doc-spacer {
+  display: inline-block;
+  background: transparent;
+  border: none;
+}
+
+/* ✅ [ПОСТАВКА 056] Шаги выполнения (вкладка «Документы», направление
+   «ПТО получатель»): нумерованные шаги аналогично блоку approvalFieldset
+   страницы «Запросы на коммерческие предложения» и stepsPanel страницы
+   «Заказы по договорам». Шаг выполнен — бейдж зелёный (класс done). */
+#hrStepsPanel { min-width: 0; }
+#hrStepsPanel .approval-step {
+  display: flex; gap: 8px; align-items: flex-start;
+  padding: 7px 2px; border-top: 1px dashed var(--border);
+}
+#hrStepsPanel .approval-step:first-of-type { border-top: none; padding-top: 2px; }
+#hrStepsPanel .step-num {
+  flex-shrink: 0; width: 20px; height: 20px; margin-top: 2px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #ffe0c2; border: 1px solid #e08a3c; color: #a04a00;
+  font-size: 12px; font-weight: 700; border-radius: 3px;
+}
+#hrStepsPanel .approval-step.done .step-num {
+  background: #c8e6c9; border-color: var(--success); color: var(--success);
+}
+#hrStepsPanel .step-body { flex: 1; min-width: 0; }
+#hrStepsPanel .step-title {
+  font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px;
+}
+#hrStepsPanel .step-row {
+  display: flex; align-items: center; gap: 4px; margin-bottom: 4px;
+  white-space: nowrap; font-size: 12px;
+}
+#hrStepsPanel .step-label { flex: none; font-size: 11px; color: var(--muted); min-width: 110px; text-align: right; }
+#hrStepsPanel .step-row input[type="text"], #hrStepsPanel .step-row input[type="date"] {
+  flex: none; width: 110px; min-width: 110px; padding: 3px 5px; font-size: 12px;
+}
+#hrStepsPanel .step-row input[type="date"] { width: 110px; min-width: 110px; }
+#hrStepsPanel .step-row .doc-id { width: 68px; min-width: 68px; }
+#hrStepsPanel .step-row .btn { flex: none; font-size: 12px; padding: 3px 5px; }
+#hrStepsPanel .step-hint { font-size: 11px; color: var(--muted); margin-top: 2px; white-space: normal; }
+
+/* ✅ T47: кнопка удаления СЗ — красный крестик (описание — в title) */
+.doc-row .doc-del { color: #d32f2f; font-weight: 700; }
+.doc-row .doc-del:hover { background: #fdecea; border-color: #d32f2f; }
+
+/* ============================================================
+   ✅ T57: таблица «Тарные места перевозки» (вкладка «Параметры перевозки»)
+   ============================================================ */
+.tarn-table-box { font-size: 12.5px; }
+.tarn-table-box .tarn-empty { color: #8a94a0; font-style: italic; margin: 4px 0 0; }
+.tarn-table-box .tarn-kpi { margin-bottom: 6px; color: #234; }
+.tarn-table-box table.tarn-table { border-collapse: collapse; width: 100%; }
+.tarn-table-box table.tarn-table th, .tarn-table-box table.tarn-table td { border: 1px solid #c3ccd6; padding: 4px 8px; text-align: left; }
+.tarn-table-box table.tarn-table th { background: #eef1f4; font-size: 12px; }
+.tarn-ukl { color: #8a6d1a; font-size: 11.5px; }
+
+/* ==== [ПОСТАВКА 026] РЕЖИМ «РАБОТЫ НА ТЕРРИТОРИИ ЗАКАЗЧИКА (АВТОВАЗ)» ====
+   Чекбокс на вкладке ПОЛУЧАТЕЛЬ (#toRabotaNaTerritoriiVaz) переключает
+   класс vaz-mode на body. В режиме:
+     • .vaz-hide — скрываются: «Стоимость перевозки», «Характеристики
+       груза», «Затраты», «Логистическая информация», «Комментарий» и
+       кнопки «Автозаполнение»/«Тарные места» (ПАРАМЕТРЫ ПЕРЕВОЗКИ);
+       весь блок «Документы на перевозку», «Отправить письмо», файл
+       заявки (ДОКУМЕНТЫ) — видны только ОТГРУЗКА и ПРИБЫТИЕ;
+     • .vaz-show — показывается блок-заглушка «СЗ о пропуске транспорта»
+       (вне режима — скрыт). */
+body.vaz-mode .vaz-hide { display: none !important; }
+.vaz-show { display: none !important; }
+body.vaz-mode .vaz-show { display: block !important; }
+
+/* Чекбокс режима на вкладке ПОЛУЧАТЕЛЬ */
+#lblRabotaTerrVaz {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#lblRabotaTerrVaz input { cursor: pointer; }
+/* Блок-заглушка «СЗ о пропуске транспорта» */
+#szPropuskVazBlock { margin-top: 10px; }
+
+/* ============================================================
+   ✅ [ПОСТАВКА 199] ПЕРЕЧЕНЬ ЗАКАЗОВ ПТО В БЛОКЕ «ЗАТРАТЫ»
+   (вкладка «Параметры перевозки») и колонка «Заказы ПТО» таблиц
+   вкладки «Детали груза». Состояние заказа (SIPORA zr34n, как на
+   «Оплате работ»): «2» — открыт (зелёный), прочее/закрыт — красный.
+   ============================================================ */
+
+/* Ячейка колонки «Заказы ПТО» таблиц (цвет задаёт formatter) */
+.zak-pto-cell { font-variant-numeric: tabular-nums; }
+
+/* Блок перечня в fieldset «Затраты» */
+.zak-pto-list-box {
+  margin-top: 10px;
+  padding: 6px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.02);
+}
+.zak-pto-list-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.zak-pto-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+/* Один заказ перечня: цвет — состояние (зелёный открыт / красный
+   не открыт); курсор подсказывает, что заказ узнаваем тултипом */
+.zak-pto-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 8px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  cursor: default;
+}
+.zak-pto-item.open   { color: var(--success); border-color: var(--success); background: rgba(26, 127, 55, 0.08); }
+.zak-pto-item.closed { color: var(--danger);  border-color: var(--danger);  background: rgba(207, 34, 46, 0.07); }
+/* ✅ [ПОСТАВКА 204] серый = ответа сервера АВТОВАЗа нет (не запрошено
+   или ошибка связи) — лёгкий фон, чтобы «серенький» читался на фоне
+   карточки; перекрашивается зелёным/красным по ответу SIPORA */
+.zak-pto-item.unknown{ color: var(--muted);   border-color: var(--border); background: rgba(100, 110, 120, 0.08); }

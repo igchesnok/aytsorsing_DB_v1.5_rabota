@@ -1,0 +1,6 @@
+{
+  "git.path": "C:\\Users\\Y153434\\Documents\\dev\\PortableGit\\bin\\git.exe",
+  "terminal.integrated.env.windows": {
+    "PATH": "C:\\Users\\Y153434\\Documents\\dev\\PortableGit\\bin;C:\\Users\\Y153434\\Documents\\dev\\прогр\\download-Chromium;${env:PATH}"
+  }
+}

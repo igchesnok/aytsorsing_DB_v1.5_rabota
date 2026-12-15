@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Система управления</title>
+  <link rel="stylesheet" href="main_menu.css">
+</head>
+<body>
+  <div class="main-menu">
+      <!-- ✅ НОВЫЙ БЛОК: информация о пользователе -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+      <div id="userInfo" style="font-size: 14px; color: #0969da; font-weight: 600;"></div>
+      <button id="logoutBtn" class="menu-btn" style="padding: 8px 16px; background: #cf222e; color: white; border: none;">
+        🚪 Выйти
+      </button>
+    </div>
+    <header class="menu-header">
+      <h1>🏭 Система управления производством</h1>
+    </header>
+
+    <div class="menu-grid">
+      <!-- ===== ЗАДАЧИ ===== -->
+      <section class="menu-section tasks">
+        <h2>📋 Задачи</h2>
+        <div class="menu-buttons">
+          <button class="menu-btn" data-page="pages/plan.html">1. Формирование плана</button>
+          <button class="menu-btn" data-page="pages/grafik.html">2. График изготовления</button>
+
+          <div class="menu-group">
+            <div class="group-label">Для поз. плана с новым № черт. без КП</div>
+            <button class="menu-btn" data-page="pages/requests.html">3. Запросы на ком. предложение</button>
+            <button class="menu-btn" data-page="pages/offers.html">4. Занесение ком. предложение</button>
+            <!-- [ПОСТАВКА 002] Чат по запросам КП: страницы пользователя и технолога -->
+            <button class="menu-btn" data-page="pages/zapros-chat.html">💬 Переписка с технологом (запросы КП)</button>
+            <button class="menu-btn" data-page="pages/zapros-chat-tech.html">💬 Вопросы технологу — ответы</button>
+          </div>
+
+          <button class="menu-btn" data-page="pages/route-editor.html">5. Техн. маршрут поз.</button>
+          
+          <div class="menu-group">
+            <div class="group-label">Для поз. плана без КП</div>
+            <button class="menu-btn" data-page="pages/orders.html">6. Согласование Заказов к договорам</button>
+          </div>
+
+          <button class="menu-btn" data-page="pages/plan-perevozok.html">7. План транспортировки поз.</button>
+          <button class="menu-btn" data-page="pages/transport-ops.html">8. Транспортные операции</button>
+          <button class="menu-btn" data-page="pages/protokol-soveshchaniy.html">9. 📝 Протокол совещаний</button>
+          <!-- ✅ [ПОСТАВКА 212] нумерация: была второй «9» у «Приемки ОТК»,
+               дальше всё сбивалось (9 → 9 → 10 → 11); теперь по порядку 9–12 -->
+          <button class="menu-btn" data-page="pages/quality.html">10. Приемка ОТК</button>
+          <button class="menu-btn" data-page="pages/defects.html">11. Работа с браком</button>
+          <!-- ✅ T102: страница «Оплата работ» -->
+        <button class="menu-btn" data-page="pages/payment.html">12. 💳 Оплата работ</button>
+        </div>
+      </section>
+
+      <!-- ===== СПРАВОЧНИКИ ===== -->
+      <section class="menu-section references">
+        <h2> Справочники</h2>
+        <div class="menu-buttons">
+          <button class="menu-btn primary" data-page="pages/firms.html">🏢 Фирмы контрагенты</button>
+          <button class="menu-btn" data-page="pages/vidy-rabot.html">💼 Виды работ по договорам</button>
+          <button class="menu-btn" data-page="pages/carriers.html">🚛 Перевозчики</button>
+          <button class="menu-btn" data-page="pages/osnastka.html">🔧 Оснастка</button>
+          <button class="menu-btn" data-page="pages/transport-types.html">📦 Типы перевозок</button>
+          <!-- ✅ [ПОСТАВКА 221] справочник категорий и операций маршрута
+               (источник селектов «Редактора маршрутов движения детали») -->
+          <button class="menu-btn" data-page="pages/oper-categories.html">📚 Категории и операции</button>
+                  <button class="menu-btn" data-page="pages/cex.html">🏭 Цеха затрат</button>
+                  <button class="menu-btn" data-page="pages/tech.html">👨‍🔬 Ответственные технологи</button>
+          <!-- ✅ [ПОСТАВКА 211] «Исторические данные» перенесены из блока «Отчёты»
+               (бывший пункт 2.2 «Задач»): ручной ввод показателей для месяцев,
+               которых нет в БД (данные БД — только с августа 2026);
+               итог «Презентации по Аутсорсингу» = БД + ввод -->
+          <button class="menu-btn" data-page="pages/production-dashboard-hist.html">🗂 Исторические данные</button>
+
+        <!-- ✅ НОВАЯ КНОПКА Admin-->
+    <button class="menu-btn" data-page="pages/users.html" id="btnUsersMenu" style="display: none;"> 👥 Пользователи</button>
+        <!-- ✅ T52: настройки ЭДО (config/edo.json) — только для админа -->
+    <button class="menu-btn" data-page="pages/edo-nastroyki.html" id="btnEdoSettingsMenu" style="display: none;"> ⚙️ Настройки ЭДО (ВАЗ)</button>
+        </div>
+      </section>
+
+      <!-- ===== ОТЧЕТЫ ===== -->
+      <section class="menu-section reports">
+        <h2>📊 Отчеты</h2>
+        <div class="menu-buttons">
+          <!-- ✅ [ПОСТАВКА 211] «Презентация по Аутсорсингу» (бывший 2.1 «Дашборд
+               производства») перенесена в блок «Отчеты» на место «План изготовления»;
+               пункты «Выполнение плана», «Анализ выполнения», «Порезка заготовок»,
+               «Перевозки» убраны; «Плоская таблица» → «Таблица движения оснастки Аутсорсинг» -->
+          <button class="menu-btn" data-page="pages/production-dashboard.html">📊 Презентация по Аутсорсингу</button>
+          <button class="menu-btn" data-page="pages/flat-table.html">Таблица движения оснастки Аутсорсинг</button>
+          <!-- ✅ [ПОСТАВКА 238] отчёт «Оплата перевозок»: перевозки обеих
+               направлений группируются по дате отгрузки и гос. номеру машины;
+               только просмотр и фильтрация -->
+          <button class="menu-btn" data-page="pages/transport-payment.html">💰 Оплата перевозок</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

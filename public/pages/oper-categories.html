@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Категории и операции</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../tab.css">
+  <link rel="stylesheet" href="../resizer.css">
+</head>
+<body>
+<div class="app">
+  <header class="app-header">
+    <h1>📚 Категории и операции маршрута</h1>
+    <div id="toast" class="toast hidden"></div>
+    <div id="wsStatus" class="ws-status disconnected">⚫ Offline</div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="tabKat">🗂 Категории</button>
+    <button class="tab" data-tab="tabOper" disabled title="Выберите категорию">⚙️ Операции</button>
+  </nav>
+
+  <main class="content">
+    <!-- ============ ВКЛАДКА: КАТЕГОРИИ ============ -->
+    <section id="tabKat" class="tab-content active">
+      <div class="panel">
+        <div class="table-panel">
+          <div class="toolbar">
+            <h3 class="table-title">Категории операций <span class="hint">клик по заголовку — новая запись</span></h3>
+            <div class="toolbar-btns">
+              <button class="btn btn-primary" id="btnKatAdd" title="Добавить" disabled>➕</button>
+              <button class="btn btn-success" id="btnKatSave" title="Сохранить" disabled>💾</button>
+              <button class="btn btn-danger"  id="btnKatDel"  title="Удалить" disabled>✖</button>
+            </div>
+          </div>
+          <div id="katTable" class="vtable-container"></div>
+        </div>
+
+        <div class="resizer"></div>
+
+        <div class="form-panel form-wide">
+          <h4 id="katFormTitle">Категория</h4>
+          <fieldset>
+            <legend>Параметры категории</legend>
+            <div class="form-grid cols-2">
+              <label>Наименование категории *
+                <input id="kNaimenovanie" type="text" placeholder="Механическая обработка">
+              </label>
+              <label>Порядок
+                <input id="kSort" type="number" min="0" placeholder="1">
+              </label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Подсказка</legend>
+            <div style="font-size: 11px; color: var(--muted); line-height: 1.6;">
+              Категории и их операции используются в селектах
+              «Редактора маршрутов движения детали» и в массовом создании
+              стандартных маршрутов. Порядок (sort) управляет положением
+              в списках. Удаление категории удаляет и её операции;
+              существующие маршруты не ломаются — операции хранятся в них
+              наименованием.
+            </div>
+          </fieldset>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ВКЛАДКА: ОПЕРАЦИИ КАТЕГОРИИ ============ -->
+    <section id="tabOper" class="tab-content">
+      <div class="panel">
+        <div class="table-panel">
+          <div class="toolbar">
+            <h3 class="table-title">Операции: <span id="operTitle" style="color: var(--primary);">—</span></h3>
+            <div class="toolbar-btns">
+              <button class="btn btn-primary" id="btnOperAdd" title="Добавить" disabled>➕</button>
+              <button class="btn btn-success" id="btnOperSave" title="Сохранить" disabled>💾</button>
+              <button class="btn btn-danger"  id="btnOperDel"  title="Удалить" disabled>✖</button>
+            </div>
+          </div>
+          <div id="operTable" class="vtable-container"></div>
+        </div>
+
+        <div class="resizer"></div>
+
+        <div class="form-panel form-wide">
+          <h4 id="operFormTitle">Операция</h4>
+          <fieldset>
+            <legend>Параметры операции</legend>
+            <div class="form-grid cols-2">
+              <label>Наименование операции *
+                <input id="oNaimenovanie" type="text" placeholder="Токарная">
+              </label>
+              <label>Порядок
+                <input id="oSort" type="number" min="0" placeholder="1">
+              </label>
+            </div>
+          </fieldset>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script type="module" src="../js/app-oper-categories.js"></script>
+</body>
+</html>

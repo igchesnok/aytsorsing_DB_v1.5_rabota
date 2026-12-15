@@ -1,0 +1,274 @@
+<!-- pages/quality.html — ✅ T57: ПРИЕМКА ОТК (регистрация брака и передача технологу) -->
+<!-- ==== [ПОСТАВКА 031] кнопка «🗑 Удалить» — удаление выбранного брака со всеми связанными записями ==== -->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Приемка ОТК</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../resizer.css">
+  <link rel="stylesheet" href="../tab.css">
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <h1>✅ Приемка ОТК</h1>
+      <div id="toast" class="toast hidden"></div>
+      <div id="wsStatus" class="ws-status disconnected">⚫ Offline</div>
+    </header>
+
+    <!-- Панель фильтров: любое изменение перезагружает ВСЕ таблицы страницы -->
+    <div class="otk-topbar" style="display:flex; gap:12px; padding:6px 10px; flex-wrap:wrap; align-items:stretch;">
+      <fieldset class="status-fieldset" style="flex:1 1 0; width:auto; min-width:200px;">
+        <legend>ФИРМА</legend>
+        <select id="fltFirma" style="padding:4px 8px; border:1px solid var(--border); border-radius:4px; font-size:12px; min-width:200px;">
+          <option value="">Все фирмы</option>
+        </select>
+      </fieldset>
+      <fieldset class="status-fieldset" style="flex:1 1 0; width:auto; min-width:180px;">
+        <legend>СТАТУС БРАКА</legend>
+        <select id="fltStatus" style="padding:4px 8px; border:1px solid var(--border); border-radius:4px; font-size:12px;">
+          <option value="">Все</option>
+          <option value="vyavlen">🟠 Выявлен</option>
+          <option value="peredan_tehnologu">🔵 Передан технологу</option>
+          <option value="reshenie_prinyato">🟢 Решение принято</option>
+          <option value="zakryt">⚫ Закрыт</option>
+        </select>
+      </fieldset>
+      <fieldset class="status-fieldset" style="flex:1 1 0; width:auto; min-width:220px;">
+        <legend>ПЕРИОД ЗАМЕРА</legend>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <input type="date" id="fltDataOt" style="padding:3px 6px; border:1px solid var(--border); border-radius:4px; font-size:12px;">
+          <span>—</span>
+          <input type="date" id="fltDataDo" style="padding:3px 6px; border:1px solid var(--border); border-radius:4px; font-size:12px;">
+        </div>
+      </fieldset>
+      <fieldset class="status-fieldset" style="flex:0 1 auto; width:auto;" title="Быстрый поиск по номеру чертежа">
+        <legend>№ ЧЕРТЕЖА</legend>
+        <input type="text" id="fltChertezh" placeholder="Поиск..." style="padding:4px 8px; border:1px solid var(--border); border-radius:4px; font-size:12px; width:140px;">
+      </fieldset>
+    </div>
+
+    <!-- ОСНОВНАЯ ОБЛАСТЬ: таблица браков + форма -->
+    <div class="panel vertikal">
+
+      <!-- ЛЕВАЯ ПАНЕЛЬ: таблица браков -->
+      <div class="table-panel">
+        <div class="toolbar">
+          <h3 class="table-title">БРАКИ <span class="hint">клик по заголовку — регистрация брака</span></h3>
+          <div class="toolbar-btns">
+            <button class="btn btn-success" id="btnBSave" title="Сохранить брак" disabled>💾 Сохранить</button>
+            <button class="btn btn-primary" id="btnPeredat" title="Передать брак технологу" disabled>📤 Передать технологу</button>
+            <!-- [ПОСТАВКА 031] удаление выбранного брака: решение технолога, замеры,
+                 файлы, история, заявка на перевозку брака; количества партии пересчитываются -->
+            <button class="btn btn-danger" id="btnBDel" title="Удалить выбранный брак со всеми связанными записями (решение технолога, замеры, файлы, история, заявка на перевозку брака)" disabled>🗑 Удалить</button>
+          </div>
+        </div>
+        <div id="brakiTable" class="vtable-container"></div>
+      </div>
+
+      <!-- Вертикальный ресайзер -->
+      <div class="resizer"></div>
+
+      <!-- ПРАВАЯ ПАНЕЛЬ: форма брака с вкладками -->
+      <div class="form-panel form-wide">
+
+        <h4 id="brakFormTitle">Брак</h4>
+
+        <nav class="tabs">
+          <button class="tab active" data-tab="tabParametry">ПАРАМЕТРЫ</button>
+          <!-- [ПОСТАВКА 046] вкладки «Карта замеров» и «Файлы» объединены:
+               к браку прикрепляются отсканированные карты замеров (в скане
+               уже всё указано, ввод конкретных размеров уходит) -->
+          <button class="tab" data-tab="tabKarty">КАРТЫ ЗАМЕРОВ И ФАЙЛЫ</button>
+          <button class="tab" data-tab="tabReshenie">РЕШЕНИЕ</button>
+          <button class="tab" data-tab="tabIstoriya">ИСТОРИЯ</button>
+        </nav>
+
+        <div class="content">
+
+          <!-- ===== ВКЛАДКА 1: ПАРАМЕТРЫ ===== -->
+          <section id="tabParametry" class="tab-content active">
+            <fieldset>
+              <legend>ПАРТИЯ (ГРУЗОВАЯ ПОЗИЦИЯ, ПРИШЕДШАЯ НА ПТО)</legend>
+              <div class="form-grid cols-2">
+                <label>Грузовая позиция *
+                  <select id="brakGp"><option value="">— выберите из очереди внизу —</option></select>
+                </label>
+                <div id="brakGpInfo" class="hint" style="align-self:end; padding-bottom:6px; white-space:pre-line;"></div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>БРАК</legend>
+              <div class="form-grid cols-2">
+                <label>Забраковано, шт *
+                  <input type="number" id="brakZab" min="1" step="1" placeholder="0">
+                </label>
+                <label>Дата замера *
+                  <input type="date" id="brakDataZamera">
+                </label>
+                <label>Контролёр ОТК
+                  <input type="text" id="brakKontroler" readonly tabindex="-1">
+                </label>
+                <label>Статус брака
+                  <input type="text" id="brakStatus" readonly tabindex="-1">
+                </label>
+                <label style="grid-column:1/-1">Комментарий контролёра
+                  <textarea id="brakKomment" rows="2" placeholder="Причина брака, замечания..."></textarea>
+                </label>
+              </div>
+            </fieldset>
+            <!-- ✅ [ПОСТАВКА 063] «Передать технологу» отправляет письмо:
+                 предпросмотр письма перед отправкой (как «Отправить запрос
+                 выделенным контрагентам» на странице «Запросы контрагентам»),
+                 чекбокс отключает дублирование письма на дополнительные
+                 адреса (копию Чеснокову И.И. и Тюрину А.) -->
+            <!-- ✅ [ПОСТАВКА 064] технолог выбирается СПИСКОМ (аналог
+                 <select id="zTech"> на странице «Запросы на коммерческие
+                 предложения»); ПО УМОЛЧАНИЮ подставляется технолог ЗАПРОСА
+                 КП, к которому относится деталь брака (kp -> zapros_kp
+                 .id_tehnologa -> tech, GET /api/braki/:id/teh-default) —
+                 как в старом VBA-варианте: письмо шлём именно ему -->
+            <fieldset>
+              <legend>ПЕРЕДАЧА ТЕХНОЛОГУ (ПИСЬМО)</legend>
+              <div class="form-grid cols-2">
+                <label>Технолог (емайл)
+                  <select id="brakEmailTeh" title="По умолчанию — технолог запроса КП этой детали; письмо уйдёт на его емайл"><option value="">— выберите технолога —</option></select>
+                </label>
+                <label class="chk" style="align-self:end; padding-bottom:6px;"
+                       title="Отправить письмо ТОЛЬКО технологу, без копии на дополнительные адреса (Чесноков И.И., Тюрин А.)">
+                  <input type="checkbox" id="brakNoDup">
+                  Отправка без дублирования на емайл
+                </label>
+              </div>
+            </fieldset>
+          </section>
+
+          <!-- ===== ВКЛАДКА 2: КАРТЫ ЗАМЕРОВ И ФАЙЛЫ ===== -->
+          <!-- [ПОСТАВКА 046] объединение вкладок «Карта замеров» и «Файлы»:
+               пишется номер замера и дата, прикрепляется файл отсканированной
+               карты; карта — поштучная (брак подетально) или групповая
+               (бракуется вся партия). Технолог даёт решение и заключение
+               по КАЖДОЙ карте (см. «Работа с браком») -->
+          <section id="tabKarty" class="tab-content">
+            <div class="toolbar">
+              <h3 class="table-title">Карты замеров (отсканированные)</h3>
+              <div class="toolbar-btns">
+                <button class="btn btn-sm btn-danger" id="btnKartaDel" disabled title="Удалить выбранную карту">✖ Удалить карту</button>
+              </div>
+            </div>
+            <div style="max-height:200px; overflow:auto; border:1px solid var(--border); border-radius:4px; margin-bottom:8px;">
+              <table id="kartyTable" style="width:100%; border-collapse:collapse; font-size:12px;">
+                <thead>
+                  <tr style="position:sticky; top:0; background:var(--panel, #f3f4f6);">
+                    <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">№ замера</th>
+                    <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">Дата</th>
+                    <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">Тип карты</th>
+                    <th style="text-align:right; padding:4px 6px; border-bottom:1px solid var(--border);">Деталей, шт</th>
+                    <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">Скан</th>
+                    <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">Решение технолога</th>
+                    <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">Заключение</th>
+                    <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">Дата реш.</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <fieldset id="fsKarta">
+              <legend>КАРТА ЗАМЕРОВ (СКАН)</legend>
+              <div class="form-grid cols-2">
+                <label>№ замера *
+                  <input type="text" id="zmNomer" placeholder="Например: ЗМ-2026-001">
+                </label>
+                <label>Дата замера *
+                  <input type="date" id="zmData">
+                </label>
+                <label>Тип карты *
+                  <select id="zmTip">
+                    <option value="poshtuchnaya">Поштучная (подетально)</option>
+                    <option value="gruppovaya">Групповая (вся партия)</option>
+                  </select>
+                </label>
+                <label id="lblZmKolvo">Деталей в карте, шт *
+                  <input type="number" id="zmKolvo" min="1" step="1" placeholder="1">
+                </label>
+                <label style="grid-column:1/-1">Файл отсканированной карты *
+                  <input type="file" id="zmFile" style="font-size:12px;">
+                </label>
+                <div class="hint" style="grid-column:1/-1;" id="zmKartaHint">
+                  Поштучная карта — бракуются указанные детали (подетально);
+                  групповая — бракуется вся партия целиком. Технолог даёт решение
+                  и заключение по каждой карте после передачи брака.
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; margin-top:6px;">
+                <button class="btn btn-sm btn-success" id="btnKartaAdd">⬆ Прикрепить карту</button>
+              </div>
+            </fieldset>
+            <fieldset id="fsOldZamery" style="display:none;">
+              <legend>ЗАМЕРЫ (СТАРЫЙ ФОРМАТ)</legend>
+              <div id="oldZameryList" class="hint" style="font-size:12px;"></div>
+            </fieldset>
+            <fieldset>
+              <legend>ПРОЧИЕ ФАЙЛЫ (ФОТО ДЕТАЛИ И Т.П.)</legend>
+              <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+                <input type="file" id="brakFileInput" multiple style="font-size:12px;">
+                <button class="btn btn-sm" id="btnFileAdd" disabled>⬆ Загрузить</button>
+              </div>
+              <div id="filesList" style="font-size:12px;"></div>
+              <div id="filesHint" class="hint" style="margin-top:6px;">Файлы доступны после сохранения брака.</div>
+            </fieldset>
+          </section>
+
+          <!-- ===== ВКЛАДКА 4: РЕШЕНИЕ (read-only) ===== -->
+          <section id="tabReshenie" class="tab-content">
+            <fieldset>
+              <legend>РЕШЕНИЕ ТЕХНОЛОГА</legend>
+              <div class="form-grid cols-2">
+                <label>Тип решения <input type="text" id="rsTip" readonly tabindex="-1"></label>
+                <label>Статус решения <input type="text" id="rsStatus" readonly tabindex="-1"></label>
+                <label>Дата решения <input type="text" id="rsData" readonly tabindex="-1"></label>
+                <label>Технолог <input type="text" id="rsTehnolog" readonly tabindex="-1"></label>
+                <label style="grid-column:1/-1">Заключение <textarea id="rsKomment" rows="2" readonly tabindex="-1"></textarea></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>УСЛОВИЯ РЕШЕНИЯ</legend>
+              <div id="rsAttrs" class="hint">Решение ещё не принято.</div>
+            </fieldset>
+          </section>
+
+          <!-- ===== ВКЛАДКА 5: ИСТОРИЯ ===== -->
+          <section id="tabIstoriya" class="tab-content">
+            <div id="historyList" style="font-size:12px; overflow:auto;">История появится после сохранения брака.</div>
+          </section>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- НИЖНЯЯ ПАНЕЛЬ: очередь ОТК -->
+    <div class="panel gorizont" style="height:250px; margin-top:4px;">
+      <div class="table-panel" style="width:100%;">
+        <div class="toolbar">
+          <h3 class="table-title">ПРИШЛИ НА ПТО (ОЧЕРЕДЬ ОТК) <span class="hint">клик по строке — выбрать партию для нового брака</span></h3>
+          <label class="filter-chk" style="display:flex; align-items:center; gap:6px; font-size:12px;">
+            <input type="checkbox" id="chkOnlyWaiting" checked> Только ждущие ОТК
+          </label>
+          <!-- [ПОСТАВКА 030] приёмка без брака: контролёры сами проверили партию,
+               брака нет — технолог не нужен, деталь идёт дальше по маршруту -->
+          <div class="toolbar-btns">
+            <button class="btn btn-success" id="btnPrinyat"
+                    title="Контролёры сами проверили партию и брака не нашли — принять без брака (технолог не нужен), деталь идёт дальше по маршруту"
+                    disabled>✅ Принять без брака</button>
+          </div>
+        </div>
+        <div id="queueTable" class="vtable-container"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script type="module" src="../js/app-otk.js"></script>
+</body>
+</html>

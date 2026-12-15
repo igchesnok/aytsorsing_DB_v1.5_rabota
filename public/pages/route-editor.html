@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Редактор маршрутов</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../tab.css">
+  <link rel="stylesheet" href="../resizer.css">
+  <link rel="stylesheet" href="../route-editor.css">
+</head>
+<body>
+<div class="app">
+  <header class="app-header">
+    <h1>🔄 Редактор маршрутов движения детали</h1>
+    <div id="toast" class="toast hidden"></div>
+    <div id="wsStatus" class="ws-status disconnected">⚫ Offline</div>
+  </header>
+
+  <!-- ===== ВЕРХНЯЯ ПАНЕЛЬ: Выбор детали + фильтры ===== -->
+  <div class="route-topbar">
+    <div class="route-topbar-left">
+      <label class="route-label">Позиция плана:</label>
+      <div id="cmbDet"></div><!-- ✅ T94: VirtualSelect вместо select + input#fltDet -->
+      <button id="btnDetClear" class="btn btn-sm route-det-clear" title="Сбросить выбор позиции плана" disabled>✖</button>
+      <span id="lblDetCount" class="route-count">0 позиций</span>
+    </div>
+    <div class="route-topbar-right">
+      <label class="chk"><input type="checkbox" id="chkTO" disabled> ТО (закалка)</label>
+      <label class="chk"><input type="checkbox" id="chkPokr" disabled> Покрытие</label>
+    </div>
+  </div>
+
+  <!-- ===== ВКЛАДКИ ===== -->
+	<nav class="tabs">
+	  <button class="tab active" data-tab="tabShagi">📋 Шаги маршрута</button>
+	  <button class="tab" data-tab="tabOps" id="tabOpsBtn" disabled title="Выберите этап маршрута">⚙️ Операции маршрута</button>
+	  <!-- ✅ [ПОСТАВКА 225] Строки-этапы: вкладка пользовательского режима.
+	       Скрывается/показывается чекбоксом «Пользовательский режим» (usrModeToggle):
+	       включён → видна только эта вкладка, выключен → видны «Шаги» и «Операции». -->
+	  <button class="tab hidden" data-tab="tabRows" id="tabRowsBtn" title="Строки-этапы: пара шагов одной строкой">📐 Строки-этапы</button>
+	  <!-- ✅ [ПОСТАВКА 226] статус маршрута и кнопки строк-этапов — в nav,
+	       перед переключателем режима; кнопки — только иконки, текст в тултипе -->
+	  <span id="rowsStatus" class="route-counter" title="Состояние маршрута: завершён возвратом готовой продукции или нет"></span>
+	  <span class="rows-actions">
+	    <button class="btn btn-primary btn-sm" id="btnRowAdd" title="Добавить строку-этап" disabled>➕</button>
+	    <button class="btn btn-success btn-sm hidden" id="btnRowSave" title="Сохранить изменения строки-этапа">💾</button>
+	    <button class="btn btn-danger btn-sm hidden" id="btnRowDel" title="Удалить выбранную строку-этап">🗑</button>
+	  </span>
+	  <label class="chk usr-mode-toggle" title="Включить пользовательский режим: вкладка «Строки-этапы» вместо «Шагов» и «Операций». Строка-этап = пара шагов «отправка контрагенту + возврат», добавление, правка и удаление строк; существующий интерфейс не меняется."><input type="checkbox" id="usrModeToggle"> Пользовательский режим</label>
+	</nav>
+<div class="panel gorizont" >
+  <main class="content">
+    <!-- ============ ВКЛАДКА: ШАГИ МАРШРУТА ============ -->
+    <section id="tabShagi" class="tab-content active">
+      <div class="panel vertikal">
+        <!-- Таблица шагов -->
+        <div class="table-panel">
+          <div class="toolbar">
+            <h3 class="table-title">Этапы маршрута <span class="hint">клик по заголовку — новый шаг</span></h3>
+            <div class="toolbar-btns">
+              <button class="btn btn-sm" id="btnUpShag" title="Вверх" disabled>↑</button>
+              <button class="btn btn-sm" id="btnDownShag" title="Вниз" disabled>↓</button>
+              <button class="btn btn-primary" id="btnShagAdd" title="Добавить" disabled>➕</button>
+              <button class="btn btn-success" id="btnShagSave" title="Сохранить" disabled>💾</button>
+              <button class="btn btn-danger"  id="btnShagDel" title="Удалить" disabled>✖</button>
+            </div>
+          </div>
+          <div id="shagiTable" class="vtable-container"></div>
+        </div>
+
+        <div class="resizer"></div>
+
+        <!-- Форма шага -->
+        <div class="form-panel form-wide">
+          <h4 id="shagFormTitle">Новый этап маршрута</h4>
+
+          <fieldset>
+            <legend>Исполнитель этапа</legend>
+            <div style="display: flex; gap: 20px;">
+              <label class="chk"><input type="radio" name="execShag" value="Контрагент" checked> КОНТРАГЕНТ (отправка)</label>
+              <label class="chk"><input type="radio" name="execShag" value="ПТО"> ПТО (получение)</label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Тип транспортной операции</legend>
+            <label style="display: flex; flex-direction: column; gap: 4px;">
+              Тип этапа:
+              <select id="cmbTransportType"></select>
+            </label>
+          </fieldset>
+
+         <fieldset id="firstOpBlock">
+		  <legend>Первая операция этапа (только при создании нового шага)</legend>
+		  <div class="form-grid cols-2">
+			<label>Категория:
+			  <select id="cmbKatShag"></select>
+			</label>
+			<label>Наименование операции:
+			  <select id="cmbOperShag"></select>
+			</label>
+			<!-- Даты убраны: в шаблоне их нет, план/факт - в fakt_marshruta -->
+		  </div>
+		</fieldset>
+
+          <fieldset>
+            <legend>Комментарий</legend>
+            <textarea id="txtCommShag" rows="2" placeholder="Комментарий к этапу..."></textarea>
+          </fieldset>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ВКЛАДКА: ОПЕРАЦИИ МАРШРУТА ============ -->
+    <section id="tabOps" class="tab-content">
+      <div class="panel">
+        <!-- Таблица операций -->
+        <div class="table-panel">
+          <div class="toolbar">
+            <h3 class="table-title">
+              Операции этапа: <span id="opsStepTitle" style="color: var(--primary);">—</span>
+            </h3>
+            <div class="toolbar-btns">
+              <button class="btn btn-primary" id="btnOpAdd" title="Добавить" disabled>➕</button>
+              <button class="btn btn-success" id="btnOpSave" title="Сохранить" disabled>💾</button>
+              <button class="btn btn-danger"  id="btnOpDel" title="Удалить" disabled>✖</button>
+            </div>
+          </div>
+          <div id="opsTable" class="vtable-container"></div>
+        </div>
+
+        <div class="resizer"></div>
+
+        <!-- Форма операции -->
+        <div class="form-panel form-wide">
+          <h4 id="opFormTitle">Операция этапа</h4>
+
+          <fieldset>
+            <legend>Параметры операции</legend>
+            <div class="form-grid cols-2">
+              <label>Категория:
+                <select id="cmbKatOp"></select>
+              </label>
+              <label>Наименование операции:
+                <select id="cmbOperOp"></select>
+              </label>
+            </div>
+            <!-- Даты/статус убраны: это факт (fakt_marshruta), а не шаблон -->
+          </fieldset>
+
+          <div id="opsEmptyHint" class="empty-state">
+            Выберите этап маршрута во вкладке «Шаги маршрута»
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ВКЛАДКА: СТРОКИ-ЭТАПЫ (пользовательский режим) ============ -->
+    <!-- ✅ [ПОСТАВКА 225] Одна строка = пара шагов «отправка контрагенту + получение ПТО».
+         Существующие вкладки «Шаги»/«Операции» не затронуты: эта вкладка
+         показывается чекбоксом «Пользовательский режим» (usrModeToggle). -->
+    <section id="tabRows" class="tab-content">
+      <div class="panel vertikal">
+        <!-- Таблица строк-этапов (проекция текущего маршрута) -->
+        <div class="table-panel">
+          <div class="toolbar">
+            <h3 class="table-title">Строки-этапы маршрута</h3>
+            <div class="toolbar-btns"></div>
+          </div>
+          <div id="rowsTable" class="vtable-container"></div>
+        </div>
+
+        <div class="resizer"></div>
+
+        <!-- Форма строки-этапа (создание / правка) -->
+        <div class="form-panel form-wide">
+          <h4 id="rowFormTitle">Новая строка-этап</h4>
+
+          <!-- ✅ [ПОСТАВКА 226] Блок возврата: при редактировании строки скрыт
+               (тип возврата задают только при создании строки). Подсказка
+               перенесена в тултип легенды вместо красного текста. -->
+          <fieldset id="rowVozvratFieldset">
+            <legend title="Строка-этап отображает отправку и возврат; обязательно при создании новой строки указать тип возврата — выберите соответствующий чекбокс. При редактировании строки тип возврата не меняется.">Тип возврата (что возвращается с этапа)</legend>
+            <div class="form-grid cols-3" id="rowVozvratGrid">
+              <label class="chk"><input type="radio" name="rowVozvrat" value="in_good" checked> Готовая продукция (завершить маршрут)</label>
+              <label class="chk"><input type="radio" name="rowVozvrat" value="in_to"> Полуфабрикат на ТО (на ПТО)</label>
+              <label class="chk"><input type="radio" name="rowVozvrat" value="in_pf"> Полуфабрикат (дальнейшая обработка)</label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend title="Операции, выполняемые контрагентом на шаге отправки. Список можно оставить пустым — этап только с перевозкой.">Операции исполнителя (у контрагента)</legend>
+            <div class="form-grid cols-2">
+              <label>Категория:
+                <select id="cmbKatRowExec"></select>
+              </label>
+              <label>Наименование операции:
+                <select id="cmbOperRowExec"></select>
+              </label>
+            </div>
+            <div id="rowExecOps" class="row-ops-list"></div>
+            <button type="button" class="btn btn-sm" id="btnAddOperExec" title="Перенести выбранную операцию в состав строки">➕ Добавить операцию исполнителя</button>
+          </fieldset>
+
+          <fieldset>
+            <legend title="Операции, выполняемые на ПТО при возврате (например, ТО + гальванопокрытие на финальном этапе).">Операции ПТО (на возврате, выполняются на ПТО)</legend>
+            <div class="form-grid cols-2">
+              <label>Категория:
+                <select id="cmbKatRowPto"></select>
+              </label>
+              <label>Наименование операции:
+                <select id="cmbOperRowPto"></select>
+              </label>
+            </div>
+            <div id="rowPtoOps" class="row-ops-list"></div>
+            <button type="button" class="btn btn-sm" id="btnAddOperPto" title="Перенести выбранную операцию в состав строки">➕ Добавить операцию ПТО</button>
+          </fieldset>
+
+          <fieldset>
+            <legend title="Комментарий шага отправки — что контрагент делает с заготовкой.">Комментарий контрагента (шаг отправки)</legend>
+            <textarea id="txtCommExec" rows="2" placeholder="Комментарий контрагента..."></textarea>
+          </fieldset>
+
+          <fieldset>
+            <legend title="Комментарий шага возврата — что возвращается от контрагента и что делает ПТО.">Комментарий ПТО (шаг возврата)</legend>
+            <textarea id="txtCommPto" rows="2" placeholder="Комментарий ПТО..."></textarea>
+          </fieldset>
+
+          <!-- ✅ [ПОСТАВКА 226] кнопки Добавить/Сохранить/Удалить — в nav
+               (строки-этапы), текст убран в тултипы; отдельные кнопки
+               «Сброс»/«Отмена» удалены за ненадобностью. -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===== ГОРИЗОНТАЛЬНЫЙ РЕСАЙЗЕР ===== -->
+  <div class="resizer horizontal"></div>
+
+  <!-- ===== ПОДВАЛ: Групповые операции ===== -->
+  <div class="route-footer">
+    <fieldset>
+      <legend>Групповое применение маршрута к выделенным деталям</legend>
+      <div class="route-footer-grid">
+        <div class="table-panel">
+          <div class="toolbar">
+            <h3 class="table-title">Детали плана</h3>
+            <input type="text" id="fltDetFooter" class="route-filter" placeholder="🔍 Фильтр..." style="max-width: 250px;">
+          </div>
+          <div id="lstDet" class="vtable-container"></div>
+        </div>
+        <div class="route-footer-actions">
+          <div id="lblSelectedCount" class="route-counter">Выбрано деталей: 0</div>
+          <button id="btnApplyToSelected" class="btn btn-primary">📋 Применить маршрут текущей детали к выбранным</button>
+          <div id="lblMissingCount" class="route-counter missing-counter">Позиций без маршрута: …</div>
+          <button id="btnBulkCreate" class="btn btn-bulk" disabled>⚡ Массовое создание стандартных маршрутов</button>
+        </div>
+      </div>
+    </fieldset>
+  </div>
+</div>
+
+<!-- ===== МОДАЛЬНОЕ ОКНО: МАССОВОЕ СОЗДАНИЕ СТАНДАРТНЫХ МАРШРУТОВ ===== -->
+<div id="bulkModal" class="modal-overlay hidden">
+  <div class="modal-window">
+    <h3 class="modal-title">⚡ Массовое создание стандартных маршрутов</h3>
+    <p class="modal-info">
+      Для каждой позиции плана без маршрута будет создана стандартная пара этапов аутсорсинга:<br>
+      <b>Шаг 1 — отправка:</b> ПТО отправляет контрагенту заготовку с операцией,
+      выбранной из справочника ниже;<br>
+      <b>Шаг 2 — возврат:</b> контрагент возвращает ПТО готовую деталь.
+    </p>
+    <fieldset class="modal-fieldset">
+      <legend>Параметры стандартного маршрута</legend>
+      <div class="form-grid cols-3">
+        <label>Операция этапа отправки:
+          <select id="cmbBulkOper"></select>
+        </label>
+        <label>Тип перевозки (отправка):
+          <select id="cmbBulkTpOut"></select>
+        </label>
+        <label>Тип перевозки (получение):
+          <select id="cmbBulkTpIn"></select>
+        </label>
+      </div>
+    </fieldset>
+    <div class="modal-list-label">Позиции без маршрута: <span id="bulkListCount">0</span></div>
+    <div id="bulkList" class="modal-list"></div>
+    <div class="modal-actions">
+      <button id="btnBulkConfirm" class="btn btn-primary">✅ Создать маршруты</button>
+      <button id="btnBulkCancel" class="btn">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="../js/app-route-editor.js"></script>
+</body>
+</html>

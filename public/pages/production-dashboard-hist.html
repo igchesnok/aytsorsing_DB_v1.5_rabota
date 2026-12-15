@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Исторические данные — Презентация по Аутсорсингу</title>
+  <!-- ============================================================
+       [ПОСТАВКА 016] Страница «Исторические данные — Дашборд производства»:
+       ручной ввод показателей для месяцев, которых нет в базе (программа
+       введена в 2026 году — данные БД заносятся только с августа):
+       прошедшие годы целиком + добор текущего года по месяцам.
+       Значения СКЛАДЫВАЮТСЯ с расчётом по БД (итог = БД + ввод) —
+       computeDashboard() (src/routes/productionDashboardRoutes.js).
+       Ввод — в единицах дашборда (тыс. н·ч и млн руб.), хранение — в
+       сырых единицах (н·ч и руб.).
+       ============================================================ -->
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    /* — стили заимствованы у «Презентации по Аутсорсингу» (production-dashboard.html) — */
+    .dash-toolbar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 10px 14px; background: #e6f3ff; border-bottom: 1px solid var(--border, #c9d2dc);
+    }
+    .dash-toolbar button {
+      padding: 4px 12px; font-size: 13px; cursor: pointer;
+      border: 1px solid var(--border, #c9d2dc); border-radius: 4px; background: #fff;
+    }
+    .dash-toolbar button:hover { background: #f2f7fc; }
+    .dash-toolbar button.primary { background: #0969da; border-color: #0969da; color: #fff; font-weight: 600; }
+    .dash-toolbar button.primary:hover { background: #0b7ae0; }
+    .dash-toolbar button.danger { color: #cf222e; }
+    .dash-toolbar button.danger:hover { background: #fff1f0; }
+    .hist-year-box { display: flex; align-items: center; gap: 6px; }
+    .hist-year-box label { font-size: 13px; color: #14304f; font-weight: 600; }
+    .hist-year-box input {
+      width: 82px; padding: 4px 8px; font-size: 14px; text-align: center;
+      border: 1px solid var(--border, #c9d2dc); border-radius: 4px;
+    }
+    .hist-hint { font-size: 11px; color: #5b6773; max-width: 520px; line-height: 1.4; }
+
+    .dash-content { padding: 12px 16px 24px; overflow: auto; }
+    .dash-content h2 { margin: 14px 0 6px; font-size: 15px; color: #14304f; }
+    .dash-content h2:first-child { margin-top: 0; }
+    .dash-note { margin-top: 12px; font-size: 11px; color: #7a848f; max-width: 1100px; line-height: 1.5; }
+
+    table.hist-table { border-collapse: collapse; font-size: 12px; min-width: 1080px; }
+    table.hist-table caption {
+      caption-side: top; text-align: left; font-weight: 700;
+      color: #14304f; padding: 0 0 6px 2px; font-size: 13px;
+    }
+    table.hist-table th, table.hist-table td {
+      border: 1px solid #b9c2cc; padding: 3px 5px; text-align: right; white-space: nowrap;
+    }
+    table.hist-table thead th {
+      background: #eef3f8; color: #14304f; font-weight: 700; text-align: center;
+    }
+    table.hist-table th.hist-row-label {
+      background: #f5f8fb; text-align: left; min-width: 250px; max-width: 250px;
+      color: #1a2733; font-weight: 600; position: sticky; left: 0; z-index: 2;
+    }
+    table.hist-table th.hist-group-row { background: #dfeaf5; color: #14304f; text-align: left; font-size: 11px; letter-spacing: 0.4px; }
+    table.hist-table th.hist-year-col { min-width: 120px; background: #eef3f8; }
+    table.hist-table td.hist-year-val { background: #f5f8fb; font-weight: 700; color: #14304f; }
+    table.hist-table td.hist-unit { color: #5b6773; font-size: 10px; text-align: left; padding-left: 8px; background: #f5f8fb; position: sticky; left: 250px; z-index: 2; }
+    table.hist-table tbody tr:hover td { background: #fff8e6; }
+    table.hist-table tr.firm-head td {
+      background: #dfeaf5; text-align: left; font-weight: 700; color: #14304f; padding: 4px 6px;
+    }
+    table.hist-table tr.firm-head td:hover { background: #dfeaf5; }
+
+    /* поле ввода + серая подпись «БД:» */
+    .hist-input {
+      width: 86px; text-align: right; border: 1px solid #b9c2cc; border-radius: 3px;
+      padding: 3px 5px; font-size: 12px; font-family: inherit;
+    }
+    .hist-input:focus { outline: 2px solid #0969da33; border-color: #0969da; }
+    .hist-input.dirty-cell { border-color: #0969da; background: #f2f8ff; }
+    .hist-db { font-size: 9px; color: #8a959f; margin-top: 2px; min-height: 11px; }
+    .hist-db.has-value { color: #7a848f; }
+    /* [ПОСТАВКА 018] расчётное поле (не вводится): Факт/В работе = Σ фирм, OPEX = база − CAPEX */
+    .hist-der {
+      width: 86px; text-align: right; border: 1px solid #c3ccd6; border-radius: 3px;
+      padding: 3px 5px; font-size: 12px; background: #eef3f8; color: #14304f;
+      font-weight: 600; min-height: 12px; font-family: inherit;
+    }
+    .hist-der.neg { color: #cf222e; }
+    /* [ПОСТАВКА 018] подпись «OPEX:» под полем CAPEX (расчёт OPEX = база − CAPEX) */
+    .hist-opex { font-size: 9px; color: #1a7f37; margin-top: 2px; min-height: 11px; text-align: right; }
+    .hist-opex.neg { color: #cf222e; font-weight: 700; }
+    /* фирма: имя + удаление */
+    .firm-name {
+      width: 320px; padding: 3px 6px; font-size: 12px; font-weight: 600;
+      border: 1px solid #b9c2cc; border-radius: 3px; color: #14304f;
+    }
+    .firm-del {
+      margin-left: 10px; padding: 2px 10px; font-size: 11px; cursor: pointer;
+      border: 1px solid #d6b8b8; border-radius: 3px; background: #fff; color: #cf222e;
+    }
+    .firm-del:hover { background: #fff1f0; }
+    /* предупреждение «Σ фирм ≠ факт» */
+    .hist-warn { margin-top: 8px; font-size: 12px; color: #bf8700; }
+    .hist-ok { margin-top: 8px; font-size: 12px; color: #1a7f37; }
+    .hist-warn b, .hist-ok b { color: inherit; }
+    .legend-db { display: inline-block; font-size: 10px; background: #eef3f8; border: 1px solid #c9d2dc; border-radius: 3px; padding: 1px 6px; color: #7a848f; }
+  </style>
+</head>
+<body>
+
+<div class="app">
+  <header class="app-header">
+    <h1>🗂 Исторические данные — Презентация по Аутсорсингу</h1> <!-- [ПОСТАВКА 016] -->
+    <div id="toast" class="toast hidden"></div>
+    <div id="wsStatus" class="ws-status disconnected">⚫ Offline</div>
+  </header>
+
+  <div class="dash-toolbar">
+    <div class="hist-year-box">
+      <label for="hGod">Год:</label>
+      <!-- [ПОСТАВКА 017] ИСПРАВЛЕНО: это ИСТОРИЧЕСКИЕ данные — год не может быть
+           позже текущего. Статичный max="2100" убран: max = текущий год,
+           устанавливается скриптом (app-production-dashboard-hist.js), вне
+           диапазона 1990–текущий год значение отклоняется и поле восстанавливается. -->
+      <input type="number" id="hGod" min="1990" step="1"
+             title="Год: от 1990 до текущего — исторические данные не могут быть из будущего">
+    </div>
+    <button id="hLoad">🔄 Загрузить</button>
+    <button id="hSave" class="primary" title="Сохранить весь год (значения года заменяются целиком)">💾 Сохранить год</button>
+    <button id="hClear" class="danger" title="Удалить все исторические данные выбранного года">🧹 Очистить год</button>
+    <div class="hist-hint">
+      Итог дашборда = <b>БД + ввод</b>. Подписи <span class="legend-db">БД:</span> показывают уже учтённые
+      значения базы. <!-- [ПОСТАВКА 018] --> Ввод — только: <b>План</b>, <b>CAPEX</b> (трудоёмкость/стоимость)
+      и <b>Разрез по фирмам</b>. <b>Факт</b> и <b>«В работе»</b> = Σ фирм (расчёт),
+      <b>OPEX = Факт (В работе) − CAPEX</b> (расчёт, зелёная подпись «OPEX:» под полем CAPEX).
+      Год — от 1990 до текущего. При смене года таблицы обновляются автоматически,
+      несохранённые правки года сохраняются перед переключением.
+    </div>
+  </div>
+
+  <div class="dash-content">
+    <h2>Месячные показатели</h2>
+    <!-- [ПОСТАВКА 018] вводятся только План и CAPEX; Факт/«В работе» = Σ фирм, OPEX = база − CAPEX -->
+    <table id="tblMonths" class="hist-table"></table>
+
+    <h2>Разрез по фирмам</h2>
+    <!-- [ПОСТАВКА 018] Σ фирм = строки «Факт»/«В работе» месячной таблицы -->
+    <table id="tblFirms" class="hist-table"></table>
+    <div>
+      <button id="hAddFirma" style="margin-top:8px; padding:4px 12px; font-size:13px; cursor:pointer; border:1px solid var(--border,#c9d2dc); border-radius:4px; background:#fff;">➕ Добавить фирму</button>
+    </div>
+    <div id="hCheck" class="hist-ok" style="display:none;"></div>
+
+    <div class="dash-note">
+      <b>Методика.</b>
+      Страница заполняет <b>исторические данные</b> «Презентации по Аутсорсингу» (таблицы
+      <code>dash_hist</code> и <code>dash_hist_firma</code>): показатели для месяцев,
+      которых нет в базе (программа введена в 2026 году — данные БД заносятся только
+      с августа). Прошедшие годы заполняются целиком, текущий год — добором месяцев:
+      итог презентации = <b>БД + ввод</b>, т.е. по мере занесения данных в базу они
+      добавляются к введённым накопительно.
+      <!-- [ПОСТАВКА 018] -->
+      <b>Единицы</b> — как на дашборде: трудоёмкость в <b>тыс. н·ч</b>, стоимость в
+      <b>млн руб</b> (хранятся в сырых единицах: н·ч и руб.).
+      <b>Без двойного ввода.</b> В месячной таблице вводятся только <b>План</b> и
+      <b>CAPEX</b>. <b>Факт</b> и <b>«В работе»</b> (трудоёмкость и стоимость) НЕ вводятся —
+      они всегда равны Σ из «Разреза по фирмам» и пересчитываются при каждом изменении
+      фирм; OPEX тоже расчётный: <b>OPEX = Факт − CAPEX</b> (для остатка «в работе» —
+      OPEX = В работе − CAPEX). В базе хранится OPEX, CAPEX дашборда = факт − OPEX —
+      значения сходятся. Если CAPEX больше базы — OPEX станет отрицательным (красная
+      подпись и ⚠ под таблицей фирм).
+      <b>План</b> прибавляется к плану БД без ограничения по месяцам (план известен
+      на год вперёд). <b>Факт</b> и <b>«В работе»</b> прибавляются только по
+      НАСТУПИВШИМ месяцам — как и данные БД: введённое заранее значение будущего
+      месяца появится на дашборде, когда месяц наступит.
+      <b>«В работе»</b> — ОСТАТОК у контрагентов на КОНЕЦ месяца (как на дашборде:
+      значение месяца = остаток), поэтому заполняйте только месяцы с остатком
+      (например, для прошедшего года — фактический остаток на конец каждого месяца).
+      <b>Разрез по фирмам</b> — круговые диаграммы «Фактически сдано» и «В работе»
+      за расчётный месяц и факт с начала года: наименование фирмы — как в разрезе
+      дашборда (лучшее КП → фирма; без выбранного КП — «Без лучшего КП»). Это
+      ЕДИНСТВЕННОЕ место ввода факта и остатка «в работе» — Σ фирм автоматически
+      становится строкой «Факт»/«В работе» месячной таблицы.
+      Данные, введённые в поставке 016 с расхождением «факт месяца ≠ Σ фирм», при
+      загрузке помечаются ⚠ и при сохранении приводятся к Σ фирм.
+      <b>Сохранение</b> — «💾 Сохранить год»: значения выбранного года заменяются
+      целиком; <!-- [ПОСТАВКА 017] --> при смене года в поле «Год» несохранённые правки
+      сохраняются автоматически перед загрузкой нового года (при ошибке сохранения
+      переключение отменяется); после сохранения «Презентация по Аутсорсингу» и её экспорт
+      в PowerPoint обновляются автоматически (включая презентацию за прошлые годы).
+    </div>
+  </div>
+</div>
+
+<datalist id="firmyList"></datalist>
+
+<script type="module" src="/js/app-production-dashboard-hist.js"></script>
+</body>
+</html>

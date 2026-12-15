@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <!-- ==== [ПОСТАВКА 002] Страница ТЕХНОЛОГА «Вопросы технологу — ответы»:
+         слева — все запросы, по которым есть вопросы (по умолчанию только
+         с неотвеченными), справа — информация по запросу, переписка
+         (вопрос | дата вопроса | ответ) и форма ответа. Ответ сохраняется
+         в БД и уходит обратным письмом отправителю вопроса. ==== -->
+    <title>Вопросы технологу — ответы (запросы КП)</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="stylesheet" href="../resizer.css">
+    <style>
+        /* ===== [ПОСТАВКА 002] Блок информации по запросу (как на странице
+              «Переписка с технологом») ===== */
+        .chat-info-grid {
+            display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline;
+            margin-bottom: 6px;
+        }
+        .chat-info-grid .ci-item { font-size: 12px; }
+        .chat-info-grid .ci-label { color: var(--muted); margin-right: 4px; }
+        .chat-info-grid b { font-size: 13px; }
+
+        #techDetali {
+            max-height: 110px; overflow: auto; border: 1px solid var(--border);
+            border-radius: 4px; padding: 4px 8px; font-size: 12px; line-height: 1.5;
+            background: #fff;
+        }
+        #techDetali .det-row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #techDetali .det-empty { color: var(--muted); font-style: italic; }
+
+        #techSsylka { font-size: 12px; }
+        #techSsylka a { color: #0969da; word-break: break-all; }
+
+        /* [T121] Единый блок «Вопрос — ответ»: бывшие #techSelected
+           (полный текст пары) и форма ответа объединены — вопрос и его
+           изображения больше не дублируются. Полученный ответ —
+           #answerViewBlock (есть ответ); элементы добавления ответа —
+           #answerEditBlock (ответа нет). */
+        #answerViewBlock {
+            display: none; margin-top: 6px; border: 1px solid var(--border);
+            border-radius: 4px; padding: 6px 8px; font-size: 12px; line-height: 1.5;
+            background: #f2f9f1; max-height: 340px; overflow: auto;
+        }
+        #answerViewHead { font-weight: 700; color: #1a7f37; margin: 0 0 3px; }
+        #answerViewText { white-space: pre-wrap; }
+
+        /* Форма ответа */
+        #answerQuestionText {
+            border: 1px dashed var(--border); border-radius: 4px; padding: 5px 8px;
+            font-size: 12px; background: #fff8e6; max-height: 90px; overflow: auto;
+            white-space: pre-wrap; margin-bottom: 6px;
+        }
+        #techAnswer {
+            width: 100%; box-sizing: border-box; padding: 5px 7px;
+            border: 1px solid var(--border); border-radius: 4px;
+            font-size: 12px; font-family: inherit; resize: vertical;
+        }
+        .chat-send-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+        #techPismoHint { font-size: 11px; color: var(--muted); font-style: italic; }
+        .tech-list-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .tech-list-toolbar label.filter-chk { font-size: 11px; }
+
+        /* ===== [ПОСТАВКА 003] Изображения в переписке: тулбар прикрепления,
+              миниатюры, подсветка перетаскивания, лайтбокс ===== */
+        .chat-img-toolbar { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+        .chat-img-hint { font-size: 11px; color: var(--muted); font-style: italic; }
+        .chat-img-previews, .chat-saved-imgs { display: none; flex-wrap: wrap; gap: 8px; margin: 6px 0 2px; }
+        .chat-img-thumb { position: relative; width: 74px; text-align: center; cursor: zoom-in; }
+        .chat-img-thumb img {
+            width: 72px; height: 54px; object-fit: cover; display: block;
+            border: 1px solid var(--border); border-radius: 4px; background: #fff;
+        }
+        .chat-img-thumb img:hover { border-color: #0b57d0; }
+        .chat-img-del {
+            position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; line-height: 14px;
+            text-align: center; background: #cf222e; color: #fff; border-radius: 50%;
+            font-size: 10px; cursor: pointer; user-select: none;
+        }
+        .chat-img-cap { font-size: 10px; color: var(--muted); margin-top: 2px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        fieldset.chat-img-drag { outline: 2px dashed #0b57d0; outline-offset: -3px; background: #f3f8ff; }
+        .chat-lightbox {
+            position: fixed; inset: 0; background: rgba(20,24,28,.82); z-index: 9999;
+            display: flex; align-items: center; justify-content: center; flex-direction: column;
+            gap: 8px; cursor: zoom-out;
+        }
+        .chat-lightbox img { max-width: 92vw; max-height: 88vh; border-radius: 6px;
+            box-shadow: 0 8px 40px rgba(0,0,0,.5); background: #fff; }
+        .chat-lightbox-cap { color: #eaeef2; font-size: 12px; }
+        .chat-lightbox-nav {
+            position: fixed; top: 50%; transform: translateY(-50%); width: 40px; height: 64px;
+            font-size: 28px; color: #fff; background: rgba(255,255,255,.12);
+            border: none; border-radius: 8px; cursor: pointer;
+        }
+        .chat-lightbox-prev { left: 14px; }
+        .chat-lightbox-next { right: 14px; }
+        .chat-lightbox-nav:hover { background: rgba(255,255,255,.28); }
+        /* [T121] #techSelected удалён; высоту с миниатюрами держит #answerViewBlock */
+    </style>
+</head>
+<body>
+<div class="app">
+    <header class="app-header">
+        <h1>💬 Вопросы технологу — ответы (запросы КП)</h1>
+        <div id="toast" class="toast hidden"></div>
+        <div id="wsStatus" class="ws-status disconnected">⚫ Offline</div>
+    </header>
+    <main class="content" style="padding: 8px;">
+        <div class="panel requests-panel">
+
+            <!-- ЛЕВАЯ ПАНЕЛЬ: запросы с вопросами -->
+            <div class="table-panel">
+                <!-- [T123] Блок фильтров списка запросов — конструктивно и по
+                     интерфейсу как блок фильтров страницы «Запросы на
+                     коммерческие предложения» (requests.html): .filter-section
+                     с .filter-group «метка + поле поиска + кнопка ×» и кнопкой
+                     «Сбросить все фильтры». При загрузке общий модуль
+                     filters-collapse.js оборачивает секцию, где текстовых
+                     фильтров больше 2, в .filters-block с шапкой
+                     .filters-header («Фильтры» + кнопка ▲/▼, состояние в
+                     localStorage) — единая схема всех страниц приложения.
+                     КАЖДОЕ ПОЛЕ ФИЛЬТРУЕТСЯ ОТДЕЛЬНО (поля не сливаются):
+                     вопрос / ответ переписки, № чертежа / наименование
+                     деталей ЗАПРОСА (kp -> plan -> osnastka). -->
+                <div class="filter-section" id="techFilters">
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap; width: 100%;">
+                        <div class="filter-col" style="flex: 1 1 300px; min-width: 240px;">
+                            <div class="filter-group">
+                                <label>Вопрос:</label>
+                                <input type="text" id="fltTechVopros" placeholder="Поиск...">
+                                <button class="filter-clear" id="btnClearTechVopros" title="Очистить">×</button>
+                            </div>
+                            <div class="filter-group">
+                                <label>Ответ:</label>
+                                <input type="text" id="fltTechOtvet" placeholder="Поиск...">
+                                <button class="filter-clear" id="btnClearTechOtvet" title="Очистить">×</button>
+                            </div>
+                        </div>
+                        <div class="filter-col" style="flex: 1 1 300px; min-width: 240px;">
+                            <div class="filter-group">
+                                <label>№ детали:</label>
+                                <input type="text" id="fltTechNdet" placeholder="Поиск...">
+                                <button class="filter-clear" id="btnClearTechNdet" title="Очистить">×</button>
+                            </div>
+                            <div class="filter-group">
+                                <label>Наименование:</label>
+                                <input type="text" id="fltTechNaim" placeholder="Поиск...">
+                                <button class="filter-clear" id="btnClearTechNaim" title="Очистить">×</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
+                        <button class="btn btn-sm" id="btnClearTechFilters" style="margin-left: auto;">Сбросить все фильтры</button>
+                    </div>
+                </div>
+                <div class="toolbar">
+                    <h3 class="table-title">Запросы с вопросами</h3>
+                    <div class="toolbar-btns tech-list-toolbar">
+                        <label class="filter-chk" title="Показывать только запросы, где есть вопросы без ответа">
+                            <input type="checkbox" id="chkOnlyNoAnswer" checked> только без ответов
+                        </label>
+                        <button class="btn btn-sm" id="btnTechRefresh" title="Обновить список">⟳</button>
+                    </div>
+                </div>
+                <div id="techRequestsTable" class="vtable-container" style="flex: 1 1 auto; min-height: 240px;"></div>
+            </div>
+
+            <!-- Вертикальный ресайз -->
+            <div class="resizer"></div>
+
+            <!-- ПРАВАЯ ПАНЕЛЬ: переписка по выбранному запросу -->
+            <div class="form-panel form-wide">
+                <h4 id="techChatTitle">Выберите запрос слева</h4>
+
+                <fieldset id="techInfoFieldset" style="display: none;">
+                    <legend>Запрос</legend>
+                    <div class="chat-info-grid">
+                        <div class="ci-item"><span class="ci-label">№ зап. От.:</span><b id="techNomer">—</b></div>
+                        <div class="ci-item"><span class="ci-label">Технолог:</span><span id="techTech">—</span></div>
+                    </div>
+                    <div class="ci-item" style="font-size: 12px;">
+                        <span class="ci-label" style="color: var(--muted);">Перечень деталей:</span>
+                        <div id="techDetali"><div class="det-empty">—</div></div>
+                    </div>
+                    <div class="ci-item" style="font-size: 12px; margin-top: 6px;">
+                        <span class="ci-label" style="color: var(--muted);">Ссылка от технолога на черт. и 3D мод.:</span>
+                        <div id="techSsylka"><span style="color: var(--muted); font-style: italic;">—</span></div>
+                    </div>
+                </fieldset>
+
+                <div class="toolbar">
+                    <h3 class="table-title">Вопросы — ответы <span class="hint">клик по строке — выбор вопроса для ответа</span></h3>
+                </div>
+                <div id="techMsgs" class="vtable-container" style="height: 200px; border: 1px solid var(--border);"></div>
+
+                <!-- [T121] ЕДИНЫЙ БЛОК «Вопрос — ответ» (бывшие #techSelected
+                     и #answerFieldset объединены — вопрос и его изображения
+                     показываются один раз): есть ответ — показываем ответ
+                     (#answerViewBlock); ответа нет — показываем элементы
+                     добавления ответа (#answerEditBlock). -->
+                <fieldset id="answerFieldset" style="display: none; margin-top: 8px;">
+                    <legend>Вопрос — ответ</legend>
+                    <div id="answerQuestionText"></div>
+                    <!-- [ПОСТАВКА 003] изображения вопроса -->
+                    <div id="techQImages" class="chat-saved-imgs"></div>
+
+                    <!-- [T121] полученный ответ — виден, когда ответ есть -->
+                    <div id="answerViewBlock" style="display: none;">
+                        <div id="answerViewHead"></div>
+                        <div id="answerViewText"></div>
+                        <!-- [ПОСТАВКА 003] изображения ответа -->
+                        <div id="techAImages" class="chat-saved-imgs"></div>
+                    </div>
+
+                    <!-- [T121] элементы добавления ответа — видны, когда ответа нет -->
+                    <div id="answerEditBlock" style="display: none;">
+                        <textarea id="techAnswer" rows="3"
+                            placeholder="Текст ответа (сохранится в переписке и уйдёт обратным письмом отправителю вопроса). Можно приложить изображения — перетащить на форму, вставить Ctrl+V или кнопкой ниже"></textarea>
+                        <!-- [ПОСТАВКА 003] Изображения ответа: перетаскивание на форму,
+                             вставка из буфера (Ctrl+V) и выбор файла кнопкой -->
+                        <div class="chat-img-toolbar">
+                            <button class="btn btn-sm" id="btnTechImg" type="button"
+                                title="Прикрепить изображения (или перетащите их на эту форму, или вставьте из буфера Ctrl+V)">📎 Изображение</button>
+                            <input type="file" id="techImgInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple style="display: none;">
+                            <span class="chat-img-hint">Изображения: перетащите на эту форму или вставьте из буфера (Ctrl+V) — большие сжимаются автоматически</span>
+                        </div>
+                        <div id="techImgPreviews" class="chat-img-previews"></div>
+                        <div class="chat-send-row">
+                            <button class="btn btn-primary" id="btnSendAnswer" disabled>📤 Отправить ответ</button>
+                            <span id="techPismoHint">Ответ сохраняется в переписке по запросу; письмо с приложенными изображениями уходит на адрес, с которого был задан вопрос.</span>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <div id="techEmptyHint" style="color: var(--muted); font-style: italic; font-size: 12px; margin-top: 10px;">
+                    В списке слева — запросы, по которым ведётся переписка.
+                    По умолчанию показаны только запросы с неотвеченными вопросами.
+                    Снимите флажок «только без ответов», чтобы увидеть все запросы с вопросами.
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+<script type="module" src="../js/app-zapros-chat-tech.js"></script>
+</body>
+</html>

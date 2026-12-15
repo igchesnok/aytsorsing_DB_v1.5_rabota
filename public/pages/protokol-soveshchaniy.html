@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<!-- [ПОСТАВКА 047] UX: подсказка о фирме — тултип селекта (mtFirmaHint
+     убран); кнопка «Контакты» в legend «Фирма» — модальное окно с
+     виртуальной таблицей контактов выбранной фирмы; колонки таблицы
+     «Партии у исполнителя в работе»: без «Фирма»/«Рейс», добавлена
+     «№ заказа»; подсказка план/факт (.mt-hint) скрывается кнопкой «?»;
+     сводка: без «Позиция плана», «Договор» → «№ заказа + дата к договору»,
+     «Готово к отправке: N из кол-ва партии» -->
+<!-- [ПОСТАВКА 048] представление партии: строка «Рейс» убрана; новый
+     формат сводки — каждая строка с новой строки, блоки «работа по
+     шагу» и «отправка/статус» разделены пунктирной линией:
+     Операции шага / Кол-во в партии / Компенсация брака / Всего
+     выполнено (из партия + брак) --- Отправлено (годные/брак) /
+     Готово к отправке (из партия + брак − отправлено) / Статус с
+     остатком шт.; CSS: .mt-info .full, .mt-info-sep -->
+<!-- ✅ [ПОСТАВКА 222] «Протокол совещаний»:
+     1) «Сохранить» (btnMtSave) — иконка с тултипом в строке названия
+        таблицы «Партии у исполнителя в работе» (в .toolbar-btns, как
+        на других страницах); счётчик mtCount — отдельной строкой
+        перед названием таблицы;
+     2) «Добавить операцию» (btnMtAddOp) — иконка с тултипом; добавлено
+        удаление выделенной строки таблицы операций: клик по строке
+        .mt-ops выделяет её (➤), кнопка 🗑 удаляет (на сервере защита:
+        операция с закрытым фактом не удаляется);
+     3) перемещение в ПТО после текущего шага: выбор сценария
+        (На ТО/покрытие или На мех. обработку) и операции из справочника
+        «Категории и операции» [ПОСТАВКА 221] — пара шагов создаётся
+        автоматически: №N+1 «ПТО» (получение, стандартный входящий тип
+        IN_TO/IN_PF) с операцией → №N+2 «Контрагент» (отправка,
+        OUT_TO/OUT_PF); POST /api/meeting/steps, редактор маршрутов
+        не нужен -->
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Протокол совещаний</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../resizer.css">
+  <style>
+    /* ==== Локальные стили страницы совещаний ==== */
+    .mt-topbar {
+      display: flex;
+      gap: 4px;
+      align-items: center;          /* вертикальное выравнивание по центру */
+      flex-wrap: nowrap;            /* запрещаем перенос на новую строку */
+      overflow-x: auto;             /* добавляем скролл, если не помещаются */
+      padding: 10px 14px;
+      background: #eef7ee;
+      border-bottom: 1px solid var(--border);
+    }
+    .mt-topbar fieldset {
+                  /* не растягиваем и не сжимаем */
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 6px 10px 8px; margin: 0; background: #fff;
+    }
+    .mt-topbar legend {
+      font-size: 11px; font-weight: 700; color: #3c5c3c;
+      padding: 0 6px; text-transform: uppercase; letter-spacing: .4px;
+    }
+    .mt-topbar .chk { display: block; margin: 2px 0; }
+    .mt-select {
+      padding: 4px 8px; border: 1px solid var(--border);
+      border-radius: 4px; min-width: 290px; font-size: 12px;  background: #fff;
+    }
+
+    /* Карточка партии */
+    .mt-info {
+      margin-top: 8px; padding: 8px 10px; background: #f6f8fa;
+      border-radius: 4px; font-size: 11.5px; line-height: 1.55;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px;
+    }
+    .mt-info b { color: var(--primary); }
+    /* [ПОСТАВКА 048] строки нового представления партии — во всю ширину,
+       блоки (работа по шагу / отправка и статус) разделены пунктиром */
+    .mt-info .full { grid-column: 1 / -1; }
+    .mt-info .mt-info-sep {
+      grid-column: 1 / -1; border-top: 1px dashed #9fb6d4;
+      margin: 4px 0 2px;
+    }
+
+    /* Таблица операций совещания */
+    .mt-ops { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    .mt-ops th, .mt-ops td {
+      border: 1px solid var(--border); padding: 4px 6px; text-align: left;
+      vertical-align: middle;
+    }
+    .mt-ops th {
+      background: #f0f3f6; font-weight: 600; white-space: nowrap;
+    }
+    .mt-ops input[type="date"], .mt-ops input[type="text"] {
+      width: 100%; min-width: 92px; padding: 3px 5px;
+      border: 1px solid #cdd4dc; border-radius: 3px; font-size: 11.5px;
+      box-sizing: border-box;
+    }
+    /* v3: узкое поле количества, широкий комментарий-textarea */
+    .mt-ops input[type="number"] { min-width: 42px; }
+    .mt-ops td.op-komm { width: 260px; min-width: 220px; }
+    .mt-ops textarea {
+      width: 100%; min-width: 210px; padding: 3px 5px;
+      border: 1px solid #cdd4dc; border-radius: 3px; font-size: 11.5px;
+      font-family: inherit; line-height: 1.4; resize: none;
+      overflow-y: auto; box-sizing: border-box; display: block;
+      scrollbar-width: thin; scrollbar-color: #b8c4d0 #eef1f4;
+    }
+    .mt-ops textarea::-webkit-scrollbar { width: 8px; height: 8px; }
+    .mt-ops textarea::-webkit-scrollbar-track { background: #eef1f4; border-radius: 4px; }
+    .mt-ops textarea::-webkit-scrollbar-thumb { background: #b8c4d0; border-radius: 4px; }
+    .mt-ops textarea::-webkit-scrollbar-thumb:hover { background: #9aabbc; }
+    .mt-ops td.op-num { text-align: center; width: 30px; color: #667; }
+    .mt-ops td.op-name { min-width: 160px; }
+    .mt-ops td.op-status { white-space: nowrap; width: 90px; }
+    .mt-ops tr.op-done td { background: #e2f6e2; }          /* выполнена — зелёная */
+    .mt-ops tr.op-done td.op-status { color: #1c7c1c; font-weight: 700; }
+    .mt-ops tr.op-inwork td { background: #fff7dc; }        /* в работе — жёлтая */
+    .mt-ops tr.op-inwork td.op-status { color: #8a6d00; font-weight: 600; }
+    .mt-ops tr.op-last td.op-name::after {
+      content: " ◀ последняя"; color: #b00; font-size: 10px; font-weight: 700;
+    }
+    .mt-ops tr.op-legacy td.op-name::after {
+      content: " (нет строки факта)"; color: #888; font-size: 10px;
+    }
+
+    .mt-hint {
+      margin-top: 8px; padding: 7px 10px; border-radius: 4px;
+      background: #eef4ff; border: 1px solid #d4e2ff;
+      font-size: 11px; color: #2a4a7a;
+    }
+
+    /* [ПОСТАВКА 047] модальное окно «Контакты фирмы»: overlay + панель
+       с виртуальной таблицей (как вкладка «Контакты» на «Фирмах») */
+    .mt-modal-overlay {
+      position: fixed; inset: 0; z-index: 1000;
+      background: rgba(20, 40, 70, 0.45);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .mt-modal {
+      width: min(880px, 92vw); max-height: 82vh;
+      background: var(--panel, #fff); border-radius: 8px;
+      border: 1px solid var(--border, #d5dbe3);
+      box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .mt-modal-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; border-bottom: 1px solid var(--border, #e2e6ec);
+    }
+    .mt-modal-head h3 { margin: 0; font-size: 15px; }
+    .mt-modal-body { padding: 10px 14px; overflow: auto; }
+    .mt-modal .vtable-container { height: 46vh; }
+    .mt-warn {
+      margin-top: 8px; padding: 7px 10px; border-radius: 4px;
+      background: #fff3e0; border: 1px solid #ffd699;
+      font-size: 11px; color: #7a4a00;
+    }
+    .mt-addop {
+      margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    }
+    .mt-addop input[type="text"] {
+      flex: 1; min-width: 220px; padding: 5px 8px;
+      border: 1px solid var(--border); border-radius: 4px; font-size: 12px;
+    }
+    .mt-form-actions { margin-top: 12px; display: flex; gap: 8px; align-items: center; }
+    .mt-empty {
+      padding: 24px 10px; text-align: center; color: #778;
+      font-size: 12px;
+    }
+    .mt-count { font-size: 11px; color: #567; }
+    /* ✅ [ПОСТАВКА 222] счётчик партий — отдельная строка ПЕРЕД названием
+       таблицы ( раньше был справа от заголовка в .toolbar) */
+    .table-panel > .mt-count {
+      display: block; padding: 6px 10px 0; font-size: 11px; color: #567;
+    }
+    /* ✅ [ПОСТАВКА 222] выделенная строка операций (для удаления) */
+    .mt-ops tr.op-sel td {
+      background: #dce9fb;
+    }
+    .mt-ops tr.op-sel td.op-name::before {
+      content: "➤ "; color: #2a5a9a; font-weight: 700;
+    }
+    .mt-status-badge { font-weight: 700; }
+    .mt-status-badge.ready { color: #1c7c1c; }
+    .mt-status-badge.work  { color: #8a6d00; }
+    .mt-status-badge.sent  { color: #2a5a9a; }  /* [ПОСТАВКА 041] отправлена — вся работа партии перевезена */
+  </style>
+</head>
+<body>
+
+<div class="app">
+  <header class="app-header">
+    <h1>📝 Протокол совещаний</h1>
+    <div id="toast" class="toast hidden"></div>
+    <div id="wsStatus" class="ws-status disconnected">⚫ Offline</div>
+  </header>
+
+  <!-- Верхняя панель: режим совещания -->
+  <div class="mt-topbar">
+    <fieldset>
+      <legend>Совещание с исполнителем</legend>
+      <label class="chk">
+        <input type="radio" name="mtMode" value="firm" checked>
+        Фирма-поставщик (шаги «Контрагент»)
+      </label>
+      <label class="chk">
+        <input type="radio" name="mtMode" value="pto">
+        ПТО — наше производство (шаги «ПТО»)
+      </label>
+    </fieldset>
+
+    <fieldset id="mtFirmaFieldset">
+      <!-- [ПОСТАВКА 047] подсказка под селектом убрана — текст перенесён
+           в тултип селекта (title, задаётся в meeting.js loadFirms);
+           в legend — кнопка «Контакты»: модальное окно с таблицей
+           контактов выбранной фирмы (стандартная виртуальная таблица) -->
+      <legend>Фирма
+        <button type="button" class="btn btn-sm" id="btnMtKontakty" title="Контакты выбранной фирмы">👤 Контакты</button>
+      </legend>
+      <select id="mtFirma" class="mt-select">
+        <option value="">— Загрузка фирм… —</option>
+      </select>
+    </fieldset>
+
+    <fieldset>
+      <legend>Статус партий</legend>
+      <select id="mtStatus" class="mt-select" style="min-width: 190px;">
+        <option value="">Все партии</option>
+        <option value="work">Только в работе</option>
+        <option value="ready">Готовы к отправке</option>
+      </select>
+    </fieldset>
+
+    <div style="align-self: center;">
+      <button class="btn" id="btnMtReload" title="Обновить">🔄 Обновить</button>
+    </div>
+  </div>
+
+  <!-- Рабочая область: список партий + карточка совещания -->
+  <div class="panel gorizont">
+
+    <main class="content" style="padding: 8px;">
+      <div class="panel vertikal">
+
+        <!-- Список партий у исполнителя -->
+        <div class="table-panel">
+          <!-- ✅ [ПОСТАВКА 222] счётчик вынесен в отдельную строку ПЕРЕД
+               названием таблицы (раньше — справа от заголовка в .toolbar) -->
+          <span id="mtCount" class="mt-count"></span>
+          <div class="toolbar">
+            <h3 class="table-title">Партии у исполнителя в работе</h3>
+            <!-- ✅ [ПОСТАВКА 222] «Сохранить» перенесена в строку названия
+                 таблицы (как кнопки таблиц на других страницах):
+                 иконка + тултип вместо текста -->
+            <div class="toolbar-btns">
+              <button class="btn btn-success" id="btnMtSave" title="Сохранить изменения">💾</button>
+            </div>
+          </div>
+          <div id="mtTable" class="vtable-container"></div>
+        </div>
+
+        <!-- Вертикальный ресайзер: меняет ширину формы -->
+        <div class="resizer"></div>
+
+        <!-- Карточка совещания по партии -->
+        <div class="form-panel form-wide">
+          <h4 id="mtFormTitle">Партия не выбрана</h4>
+
+          <div id="mtFormEmpty" class="mt-empty">
+            Кликните по партии в таблице слева, чтобы открыть протокол совещания:
+            текущий шаг, операции, плановые и фактические даты.
+          </div>
+
+          <div id="mtFormBody" style="display: none;">
+
+            <!-- Сводка по партии -->
+            <div class="mt-info" id="mtInfo"></div>
+
+            <!-- Операции шага -->
+            <div style="margin-top: 10px;">
+              <table class="mt-ops">
+                <thead>
+                  <tr>
+                    <th style="width:30px;">№</th>
+                    <th>Операция</th>
+                    <th style="width:110px;">План начало</th>
+                    <th style="width:110px;">План оконч.</th>
+                    <th style="width:110px;">Факт начало</th>
+                    <th style="width:110px;">Факт оконч.</th>
+                    <th style="width:45px; white-space:normal;">Выполнено, шт.</th>
+                    <th style="width:90px;">Статус</th>
+                    <th style="width:260px;">Комментарий</th>
+                  </tr>
+                </thead>
+                <tbody id="mtOpsBody"></tbody>
+              </table>
+            </div>
+
+            <div id="mtLegacyWarn" class="mt-warn" style="display: none;"></div>
+
+            <!-- [ПОСТАВКА 047] подсказка о работе с планом/фактом сделана
+                 скрываемой: кнопка «?» разворачивает/сворачивает блок;
+                 состояние запоминается (localStorage mtHintHidden) -->
+            <div style="margin-top: 8px;">
+              <button type="button" class="btn btn-sm" id="btnMtHintToggle"
+                      title="Показать/скрыть подсказку по плану/факту">?</button>
+            </div>
+            <div class="mt-hint" id="mtHintBlock">
+              План/факт начала подставляются автоматически: по умолчанию — дата получения
+              партии, план-окончание операции переносится в начала следующей (правьте при
+              необходимости). Заполнение фактической даты окончания подтверждает выполнение
+              операции (строка зеленеет). Закрытие факта по <b>последней операции шага</b>
+              с <b>полным выполненным количеством</b> делает партию <b>готовой к отправке</b>
+              — статус показывается, только когда есть что отправить (готового больше уже
+              перевезённого; [ПОСТАВКА 041]); вся работа перевезена без брака — «Отправлена».
+              Частично выполненная — 50 из 100 — остаётся в работе, пока не доделана.
+              При браке требуемый объём = план + брак (фирма компенсирует свой брак), до
+              компенсации партия остаётся в работе. Уменьшать «Выполнено, шт.» и снимать
+              факт можно, пока готовый объём не станет меньше уже перевезённого по
+              транспортным операциям. Следующий шаг маршрута откроется на странице
+              «План перевозок». Комментарий по операции сохраняется в
+              fakt_marshruta.kommentariy.
+            </div>
+
+            <!-- Добавление операции в начатый шаг (только здесь) -->
+            <fieldset style="margin-top: 12px;">
+              <legend>Добавить операцию в текущий шаг</legend>
+              <div class="mt-addop">
+                <input type="text" id="mtNewOpName"
+                       placeholder="Наименование операции (например: Дополнительная термообработка)">
+                <!-- ✅ [ПОСТАВКА 222] иконка + тултип вместо текста -->
+                <button class="btn btn-primary" id="btnMtAddOp"
+                        title="Добавить операцию в текущий шаг">➕</button>
+                <!-- ✅ [ПОСТАВКА 222] удаление выделенной строки операций:
+                     клик по строке .mt-ops выделяет её, кнопка удаляет -->
+                <button class="btn btn-danger" id="btnMtDelOp"
+                        title="Удалить выделенную операцию">🗑</button>
+              </div>
+              <div style="font-size: 11px; color: #667; margin-top: 6px;">
+                Добавление доступно только на этой странице. Если у какой-либо партии этой
+                позиции шаг уже завершён фактом, добавление будет заблокировано — это
+                защищает готовность уже завершённых партий от задним числом «разуплотнения».
+                Удаление: выделите строку в таблице операций кликом (➤) и нажмите 🗑 —
+                удаление заблокировано, если по операции уже закрыт факт.
+              </div>
+            </fieldset>
+
+            <!-- ✅ [ПОСТАВКА 224] Добавление промежуточного перемещения оснастки
+                 между ПТО и контрагентом (после текущего шага) — блок ТОЛЬКО для
+                 направления «Фирма-поставщик (шаги «Контрагент»)» (pto-направление
+                 удалено как неверное; в режиме ПТО блок скрыт — meeting.js
+                 setMoveBlockVisible): пользователь выбирает сценарий (ТО/покрытие
+                 или мех. обработка) и операцию из справочника «Категории и
+                 операции» — пара шагов создаётся автоматически, редактор
+                 маршрутов не нужен. Правило: последний шаг маршрута всегда —
+                 возврат на ПТО («Получение готовой продукции»); при
+                 необходимости финальный шаг добавляется автоматически -->
+            <fieldset id="mtMoveFieldset" style="margin-top: 12px;">
+              <legend>Добавление промежуточного перемещения оснастки между ПТО и контрагентом</legend>
+              <div class="mt-addop">
+                <select id="mtMoveScenario" class="mt-select" style="min-width: 220px;"
+                        title="Куда переместить деталь после текущего шага">
+                  <option value="to">На ТО / покрытие</option>
+                  <option value="meh">На мех. обработку</option>
+                </select>
+                <select id="mtMoveOper" class="mt-select" style="min-width: 220px;"
+                        title="Операция перемещения (те же, что в редакторе маршрутов)">
+                  <option value="">— Загрузка справочника… —</option>
+                </select>
+                <button class="btn btn-primary" id="btnMtAddSteps"
+                        title="Создать 2 шага после текущего: ПТО (получение, операция) → Контрагент (отправка, возврат); последний шаг маршрута — всегда возврат на ПТО («Получение готовой продукции»)">➕ Добавить шаги</button>
+              </div>
+              <div id="mtMoveHint" style="font-size: 11px; color: #667; margin-top: 6px;">
+                Выберите партию на шаге «Контрагент» — подсказка покажет создаваемую пару шагов.
+              </div>
+            </fieldset>
+
+            <div class="mt-form-actions">
+              <!-- ✅ [ПОСТАВКА 222] «Сохранить» перенесена в строку названия
+                   таблицы «Партии у исполнителя в работе» (иконка + тултип) -->
+              <span id="mtSaveInfo" style="font-size: 11px; color: #567;"></span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+
+  </div>
+</div>
+
+<!-- [ПОСТАВКА 047] модальное окно «Контакты фирмы»: открывается кнопкой
+     в legend «Фирма»; таблица контактов — стандартная виртуальная таблица
+     (колонки как во вкладке «Контакты» на странице «Фирмы контрагенты») -->
+<div class="mt-modal-overlay" id="mtKontaktyModal" style="display: none;">
+  <div class="mt-modal">
+    <div class="mt-modal-head">
+      <h3 id="mtKontaktyTitle">Контакты фирмы</h3>
+      <button type="button" class="btn" id="btnMtKontaktyClose">✖ Закрыть</button>
+    </div>
+    <div class="mt-modal-body">
+      <div id="mtKontaktyTable" class="vtable-container"></div>
+      <div class="hint" id="mtKontaktyEmpty" style="display:none; margin-top:8px;">
+        У выбранной фирмы нет контактов — заведите их на странице
+        «Фирмы контрагенты», вкладка «Контакты».
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="../js/app-protokol.js"></script>
+</body>
+</html>

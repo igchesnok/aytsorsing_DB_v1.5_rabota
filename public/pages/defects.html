@@ -1,0 +1,270 @@
+<!-- pages/defects.html — ✅ T57: РАБОТА С БРАКОМ (страница технолога: принятие решения) -->
+<!-- ==== [ПОСТАВКА 031] кнопка «🗑 Удалить решение» — удаляется только решение технолога, брак остаётся ==== -->
+<!-- ==== [ПОСТАВКА 046] карты замеров: решение и заключение ТЕХНОЛОГА по КАЖДОЙ
+     отсканированной карте; поштучная карта — брак подетально, групповая —
+     вся партия; количество брака пересчитывается по типам карт ==== -->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Работа с браком</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../resizer.css">
+  <link rel="stylesheet" href="../tab.css">
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <h1>🛠 Работа с браком</h1>
+      <div id="toast" class="toast hidden"></div>
+      <div id="wsStatus" class="ws-status disconnected">⚫ Offline</div>
+    </header>
+
+    <!-- Панель фильтров: любое изменение перезагружает ВСЕ таблицы страницы -->
+    <div class="otk-topbar" style="display:flex; gap:12px; padding:6px 10px; flex-wrap:wrap; align-items:stretch;">
+      <fieldset class="status-fieldset" style="flex:1 1 0; width:auto; min-width:200px;">
+        <legend>ФИРМА</legend>
+        <select id="fltFirma" style="padding:4px 8px; border:1px solid var(--border); border-radius:4px; font-size:12px; min-width:200px;">
+          <option value="">Все фирмы</option>
+        </select>
+      </fieldset>
+      <fieldset class="status-fieldset" style="flex:1 1 0; width:auto; min-width:200px;">
+        <legend>ТИП РЕШЕНИЯ</legend>
+        <select id="fltTip" style="padding:4px 8px; border:1px solid var(--border); border-radius:4px; font-size:12px;">
+          <option value="">Все</option>
+          <option value="spisat_okonchatelno">Списать окончательно</option>
+          <option value="otpravit_podryadchiku">Отправить подрядчику</option>
+          <option value="peredelat_v_pto">Переделать в ПТО</option>
+          <option value="dopustit_kak_godnoe">Допустить как годное</option>
+        </select>
+      </fieldset>
+      <fieldset class="status-fieldset" style="flex:1 1 0; width:auto; min-width:180px;">
+        <legend>СТАТУС РЕШЕНИЯ</legend>
+        <select id="fltStatus" style="padding:4px 8px; border:1px solid var(--border); border-radius:4px; font-size:12px;">
+          <option value="">Все</option>
+          <option value="aktivno">Активно</option>
+          <option value="otmeneno">Отменено</option>
+          <option value="ispolneno">Исполнено</option>
+        </select>
+      </fieldset>
+      <fieldset class="status-fieldset" style="flex:0 1 auto; width:auto;" title="Быстрый поиск по номеру чертежа">
+        <legend>№ ЧЕРТЕЖА</legend>
+        <input type="text" id="fltChertezh" placeholder="Поиск..." style="padding:4px 8px; border:1px solid var(--border); border-radius:4px; font-size:12px; width:140px;">
+      </fieldset>
+    </div>
+
+    <!-- ОСНОВНАЯ ОБЛАСТЬ: решения + форма -->
+    <div class="panel vertikal">
+
+      <!-- ЛЕВАЯ ПАНЕЛЬ: таблица решений -->
+      <div class="table-panel">
+        <div class="toolbar">
+          <h3 class="table-title">РЕШЕНИЯ ТЕХНОЛОГА <span class="hint">клик по заголовку — новое решение</span></h3>
+          <div class="toolbar-btns">
+            <button class="btn btn-success" id="btnRSave" title="Сохранить решение" disabled>💾 Сохранить решение</button>
+            <!-- ✅ [ПОСТАВКА 068] кнопка «Исполнено / закрыть» (btnIspolnit)
+                 удалена: назначение страницы — сохранить и зафиксировать
+                 решение технолога. Система сама ведёт жизненный цикл брака
+                 по типу решения: «допустить как годное» и «списать
+                 окончательно» закрывают брак сразу, «отправить подрядчику»
+                 и «переделать в ПТО» ждут возврата/переделки; оплата
+                 рассчитывается автоматически на «Оплате работ» -->
+            <!-- [ПОСТАВКА 031] удаление только решения технолога: брак остаётся и
+                 возвращается в очередь; история решения и ссылки очищаются -->
+            <button class="btn btn-danger" id="btnRDel" title="Удалить выбранное решение технолога (брак останется и вернётся в очередь технолога)" disabled>🗑 Удалить решение</button>
+          </div>
+        </div>
+        <div id="resheniyaTable" class="vtable-container"></div>
+      </div>
+
+      <!-- Вертикальный ресайзер -->
+      <div class="resizer"></div>
+
+      <!-- ПРАВАЯ ПАНЕЛЬ: форма решения с вкладками -->
+      <div class="form-panel form-wide">
+
+        <h4 id="reshFormTitle">Решение</h4>
+
+        <nav class="tabs">
+          <button class="tab active" data-tab="tabReshenie">РЕШЕНИЕ</button>
+          <button class="tab" data-tab="tabBrak">БРАК</button>
+        </nav>
+
+        <div class="content">
+
+          <!-- ===== ВКЛАДКА 1: РЕШЕНИЕ ===== -->
+          <section id="tabReshenie" class="tab-content active">
+            <fieldset>
+              <legend>БРАК</legend>
+              <div class="form-grid cols-2">
+                <label>Брак *
+                  <select id="reshBrak"><option value="">— выберите из очереди внизу —</option></select>
+                </label>
+                <div id="reshBrakInfo" class="hint" style="align-self:end; padding-bottom:6px; white-space:pre-line;"></div>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>РЕШЕНИЕ</legend>
+              <div class="form-grid cols-2">
+                <label>Технолог
+                  <input type="text" id="reshTehnolog" readonly tabindex="-1">
+                </label>
+                <label>Дата решения
+                  <input type="date" id="reshDataResheniya">
+                </label>
+                <label>Тип решения *
+                  <select id="reshTip">
+                    <option value="">— выберите —</option>
+                    <option value="spisat_okonchatelno">Списать окончательно</option>
+                    <option value="otpravit_podryadchiku">Отправить подрядчику</option>
+                    <option value="peredelat_v_pto">Переделать в ПТО</option>
+                    <option value="dopustit_kak_godnoe">Допустить как годное</option>
+                  </select>
+                </label>
+                <label style="grid-column:1/-1">Заключение технолога
+                  <textarea id="reshKomment" rows="2" placeholder="Обоснование решения..."></textarea>
+                </label>
+              </div>
+            </fieldset>
+
+            <!-- Условные блоки по типу решения -->
+            <fieldset id="fsPodryadchik" style="display:none;">
+              <legend>ОТПРАВКА ПОДРЯДЧИКУ</legend>
+              <div class="form-grid cols-2">
+                <label>Транспорт оплачивает
+                  <select id="reshKtoTrans">
+                    <option value="">—</option>
+                    <option value="подрядчик">Подрядчик</option>
+                    <option value="заказчик">Заказчик</option>
+                  </select>
+                </label>
+                <label>Срок возврата <input type="date" id="reshSrok"></label>
+                <label>Чья повторная заготовка
+                  <select id="reshChyaZag">
+                    <option value="">—</option>
+                    <option value="подрядчик">Подрядчика</option>
+                    <option value="заказчик">Заказчика</option>
+                  </select>
+                </label>
+                <label>№ письма контрагенту <input type="text" id="reshNomerPisma" placeholder="№..."></label>
+              </div>
+            </fieldset>
+
+            <fieldset id="fsCex" style="display:none;">
+              <legend>ПЕРЕДЕЛКА В ПТО</legend>
+              <div class="form-grid cols-2">
+                <label>Цех изготовитель
+                  <select id="reshCex"><option value="">— выберите цех —</option></select>
+                </label>
+                <label>Дата передачи в цех <input type="date" id="reshDataCex"></label>
+                <!-- ✅ [ПОСТАВКА 068] доработка в деньгах: брак «переделать в
+                     ПТО» оплачивается в полном объёме за минусом допрасходов
+                     (нормочасы × стоимость 1 н/ч) — поля обязательны -->
+                <label>Объём доработки, н/ч *
+                  <input type="number" id="reshNch" step="any" min="0" placeholder="нормочасы">
+                </label>
+                <label>Стоимость 1 н/ч, ₽ *
+                  <input type="number" id="reshStNch" step="any" min="0" placeholder="₽ за нормочас">
+                </label>
+              </div>
+              <div id="reshNchInfo" class="hint" style="margin-top:4px;"></div>
+            </fieldset>
+
+            <fieldset id="fsSpisanie" style="display:none;">
+              <legend>СПИСАНИЕ ОКОНЧАТЕЛЬНО</legend>
+              <div class="form-grid cols-2">
+                <label>Сумма ущерба <input type="number" id="reshSumma" step="any" min="0" title="Ущерб = стоимость заготовок + транспортные расходы"></label>
+                <label>Убытки несёт
+                  <select id="reshKtoUbutki">
+                    <option value="">—</option>
+                    <option value="подрядчик">Подрядчик</option>
+                    <option value="заказчик">Заказчик</option>
+                  </select>
+                </label>
+              </div>
+              <!-- ✅ [ПОСТАВКА 068] при оплате позиции оплачиваются только
+                   годные; при вине подрядчика вычитается ещё и ущерб -->
+              <div class="hint" style="margin-top:4px;">Ущерб = стоимость заготовок + транспортные расходы. Оплачиваются только годные; если убытки несёт подрядчик (его вина), из оплаты вычитается и ущерб.</div>
+            </fieldset>
+          </section>
+
+          <!-- ===== ВКЛАДКА 2: БРАК (read-only) ===== -->
+          <section id="tabBrak" class="tab-content">
+            <fieldset>
+              <legend>ПАРАМЕТРЫ БРАКА</legend>
+              <div class="form-grid cols-2">
+                <label>Фирма <input type="text" id="bkFirma" readonly tabindex="-1"></label>
+                <label>№ чертежа <input type="text" id="bkChertezh" readonly tabindex="-1"></label>
+                <label>Забраковано, шт <input type="text" id="bkZab" readonly tabindex="-1"></label>
+                <label>Статус брака <input type="text" id="bkStatus" readonly tabindex="-1"></label>
+                <label>Контролёр ОТК <input type="text" id="bkKontroler" readonly tabindex="-1"></label>
+                <label>Дата замера <input type="text" id="bkDataZamera" readonly tabindex="-1"></label>
+                <label style="grid-column:1/-1">Комментарий контролёра <textarea id="bkKomment" rows="2" readonly tabindex="-1"></textarea></label>
+              </div>
+            </fieldset>
+            <!-- [ПОСТАВКА 046] КАРТЫ ЗАМЕРОВ: отсканированные карты с решением
+                 и заключением ТЕХНОЛОГА ПО КАЖДОЙ карте. Карта поштучная —
+                 бракуются указанные в ней детали (подетально); групповая —
+                 бракуется вся партия. Количество брака записи пересчитывается
+                 по картам с учётом типа (на штуку или на партию) -->
+            <fieldset>
+              <legend>КАРТЫ ЗАМЕРОВ — РЕШЕНИЕ И ЗАКЛЮЧЕНИЕ ПО КАЖДОЙ КАРТЕ</legend>
+              <div style="max-height:260px; overflow:auto; border:1px solid var(--border); border-radius:4px;">
+                <table id="bkKartyTable" style="width:100%; border-collapse:collapse; font-size:12px;">
+                  <thead>
+                    <tr style="position:sticky; top:0; background:var(--panel, #f3f4f6);">
+                      <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">№ замера</th>
+                      <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">Дата</th>
+                      <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">Тип</th>
+                      <th style="text-align:right; padding:4px 6px; border-bottom:1px solid var(--border);">Деталей, шт</th>
+                      <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">Скан</th>
+                      <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">Решение</th>
+                      <th style="text-align:left; padding:4px 6px; border-bottom:1px solid var(--border);">Заключение технолога</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center; margin-top:8px;">
+                <button class="btn btn-sm btn-success" id="btnKartyReshSave"
+                        title="Сохранить решения и заключения по картам; количество брака пересчитается по типам карт">💾 Сохранить решения по картам</button>
+                <span class="hint" id="bkKartyItog">Поштучная карта — брак подетально; групповая — вся партия.</span>
+              </div>
+            </fieldset>
+            <fieldset id="fsBkOldZamery" style="display:none;">
+              <legend>ЗАМЕРЫ (СТАРЫЙ ФОРМАТ)</legend>
+              <div id="bkOldZameryList" class="hint" style="font-size:12px;"></div>
+            </fieldset>
+            <fieldset>
+              <legend>ФАЙЛЫ</legend>
+              <div id="bkFilesList" style="font-size:12px;">Файлы появятся после выбора брака.</div>
+            </fieldset>
+            <fieldset>
+              <legend>ИСТОРИЯ БРАКА</legend>
+              <div id="bkHistoryList" style="font-size:12px; max-height:160px; overflow:auto;">История появится после выбора брака.</div>
+            </fieldset>
+          </section>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- НИЖНЯЯ ПАНЕЛЬ: браки, переданные технологу -->
+    <div class="panel gorizont" style="height:250px; margin-top:4px;">
+      <div class="table-panel" style="width:100%;">
+        <div class="toolbar">
+          <h3 class="table-title">БРАКИ, ПЕРЕДАННЫЕ ТЕХНОЛОГУ <span class="hint">клик по строке — выбрать брак для решения</span></h3>
+          <label class="filter-chk" style="display:flex; align-items:center; gap:6px; font-size:12px;">
+            <input type="checkbox" id="chkAllBraki"> Все браки (не только ожидающие решения)
+          </label>
+        </div>
+        <div id="tehBrakiTable" class="vtable-container"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script type="module" src="../js/app-defects.js"></script>
+</body>
+</html>

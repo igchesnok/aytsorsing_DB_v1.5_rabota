@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Отчёт «Таблица движения оснастки Аутсорсинг»</title>
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; background: #f6f8fa; }
+
+    .ft-wrap { max-width: 1100px; margin: 0 auto; padding: 24px 20px; }
+
+    .ft-card {
+      background: #fff; border: 1px solid #d0d7de; border-radius: 10px;
+      padding: 20px 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .ft-card h2 { margin: 0 0 6px 0; font-size: 17px; color: #1f2328; }
+    .ft-desc { font-size: 13px; color: #656d76; margin: 0 0 16px 0; line-height: 1.5; }
+
+    .ft-filters { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
+    .ft-field { display: flex; flex-direction: column; gap: 4px; }
+    .ft-field label { font-size: 12px; font-weight: 600; color: #57606a; }
+    .ft-field select {
+      min-width: 220px; padding: 7px 10px; border: 1px solid #d0d7de;
+      border-radius: 6px; font-size: 13px; background: #fff;
+    }
+
+    .ft-btn {
+      padding: 8px 22px; border: none; border-radius: 6px; cursor: pointer;
+      font-size: 13px; font-weight: 600; color: #fff; background: #0969da;
+    }
+    .ft-btn:hover { background: #0757b3; }
+    .ft-btn:disabled { background: #8cbbec; cursor: wait; }
+
+    .ft-info { margin-top: 14px; font-size: 13px; color: #57606a; min-height: 18px; }
+    .ft-info.ok { color: #1a7f37; font-weight: 600; }
+    .ft-info.err { color: #cf222e; font-weight: 600; }
+
+    /* ✅ [ПОСТАВКА 210] счётчики режимов под фильтрами (обновляются при
+       формировании отчёта): сколько позиций «в работе» / «оплачено» / «в плане» */
+    .ft-counts { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .ft-count {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border: 1px solid #d0d7de; border-radius: 14px;
+      font-size: 12px; color: #57606a; background: #fff;
+    }
+    .ft-count b { color: #1f2328; }
+    .ft-count.work { border-color: #d29922; background: #fff8c5; }
+    .ft-count.paid { border-color: #1a7f37; background: #dafbe1; }
+    .ft-count.plan { border-color: #0969da; background: #ddf4ff; }
+
+    /* ===== модальное окно предпросмотра (как excel-preview.js, но для отчёта) ===== */
+    .ft-overlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.6); z-index: 99999;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .ft-modal {
+      /* ✅ [ПОСТАВКА 208] модалка занимает 100% страницы (было 95%/1500px,
+         92vh) — предпросмотр «Таблица движения оснастки Аутсорсинг» на всё окно */
+      background: white; border-radius: 0; width: 100%; max-width: none;
+      height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    }
+    .ft-modal-header {
+      padding: 14px 24px; background: #f6f8fa; border-bottom: 1px solid #d0d7de;
+      display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;
+    }
+    .ft-modal-header h2 { margin: 0; font-size: 15px; color: #1f2328; }
+    .ft-modal-header h2 span { color: #656d76; font-weight: 400; font-size: 13px; }
+    .ft-modal-btns { display: flex; gap: 10px; }
+    .ft-modal-btns button {
+      padding: 8px 20px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600;
+    }
+    #ftDownload { background: #0969da; color: #fff; border: none; text-decoration: none;
+      display: inline-block; }
+    #ftDownload:hover { background: #0757b3; }
+    #ftClose { background: #fff; border: 1px solid #d0d7de; color: #cf222e; }
+    .ft-modal-body { flex: 1; overflow: hidden; position: relative; }
+    .ft-modal-body iframe {
+      width: 100%; height: 100%; border: none; position: absolute; top: 0; left: 0;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header class="app-header">
+    <h1>📊 Отчёт «Таблица движения оснастки Аутсорсинг»</h1>
+    <div id="toast" class="toast hidden"></div>
+  </header>
+
+  <main class="content">
+    <div class="ft-wrap">
+      <div class="ft-card">
+        <h2>План производства × отгрузки × приходы × оплаты</h2>
+        <p class="ft-desc">
+          Одна строка — одна позиция плана. Движение по всем её грузовым позициям агрегируется:
+          даты отправок, даты приёмок, номера и даты УПД/актов и счетов авансов перечисляются
+          через точку с запятой (каждое с новой строки), количества и суммы складываются.
+          «Стоимость отправки» = «Стоимость фирмы, ₽» × «Кол-во отправки». Итог отправок
+          и приходов по завершении равен плановому количеству позиции. Авансы (оплаты
+          «аванс») вынесены в отдельные колонки «№ счёта аванса» и «Сумма аванса, ₽» —
+          они не смешиваются с УПД/актами.
+        </p>
+        <div class="ft-filters">
+          <div class="ft-field">
+            <label for="fltGod">Год плана</label>
+            <select id="fltGod"><option value="">Все годы</option></select>
+          </div>
+          <div class="ft-field">
+            <label for="fltFirma">Фирма (поставщик по КП)</label>
+            <select id="fltFirma"><option value="">Все фирмы</option></select>
+          </div>
+          <!-- ✅ [ПОСТАВКА 210] режим отображения: все / в работе / оплачено / в плане -->
+          <div class="ft-field">
+            <label for="fltMode">Режим отображения</label>
+            <select id="fltMode">
+              <option value="all">Все</option>
+              <option value="work">В работе</option>
+              <option value="paid">Оплачено (выполнено)</option>
+              <option value="plan">В плане</option>
+            </select>
+          </div>
+          <button class="ft-btn" id="btnGenerate">🔄 Сформировать</button>
+        </div>
+        <div class="ft-info" id="reportInfo"></div>
+        <!-- ✅ [ПОСТАВКА 210] счётчики статусов (в работе / оплачено / в плане);
+             клик по счётчику включает соответствующий режим отображения -->
+        <div class="ft-counts" id="ftCounts"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script type="module" src="../js/app-flat-table.js"></script>
+</body>
+</html>

@@ -1,0 +1,197 @@
+<!-- pages/transport-payment.html -->
+<!-- ✅ [ПОСТАВКА 238] ОТЧЁТ «ОПЛАТА ПЕРЕВОЗОК» (блок «Отчеты» главной).
+     Строится на базе страницы «Транспортные операции»: собирает перевозки
+     ОБОИХ направлений, группирует по ДАТЕ ОТГРУЗКИ и ГОСНОМЕРУ машины.
+     Операции одной даты с одним гос. номером — одна машина возила в разные
+     фирмы; стоимости при объединении НЕ СУММИРУЮТСЯ и должны совпадать —
+     если различаются, выводится СПИСОК ЦЕН (красным — признак возможной
+     ошибки в данных). Фильтры: № СЗ на транспорт, фирма перевозчик,
+     стоимость, ДИАПАЗОН дат отгрузки. В строке-«виртуальной позиции»:
+     даты отправки груза, направление, перечень фирм, перечень деталей,
+     гос. номер, ФИО водителя, фирма перевозчик, стоимость, ШПЗ, Передел,
+     Заказы ПТО по выбранным параметрам, № СЗ на транспорт. Форма справа
+     показывает параметры перевозки подробно. Страница ТОЛЬКО для
+     фильтрации и просмотра — функций изменения данных нет. Панели
+     таблицы и формы разделены стандартным ресайзом.
+     Логика — public/js/app-transport-payment.js; API —
+     GET /api/transport-oper/payment-report. -->
+<!-- ✅ [ПОСТАВКА 239] ФИЛЬТРЫ-КОМБОБОКСЫ «Фирма» и «Фирма перевозчик»:
+     селекты содержат ВСЕ фирмы из ТАБЛИЦЫ ТРАНСПОРТНЫХ ОПЕРАЦИЙ
+     (контрагенты — transport_oper.id_firma → firmy.naimenovanie;
+     перевозчики — transport_oper.id_firma_perevozki); при вводе текста
+     список ФИЛЬТРУЕТСЯ ПО СОДЕРЖИМОМУ (как комбобоксы «Редактора
+     транспортных операций», initSelectCombo). Блок формы «Заказы ПТО
+     по выбранным параметрам» раскрашивается ОБЩЕЙ функцией
+     zak-pto-statuses.js — той же, что во вкладке «Детали груза»
+     редактора (серый — ответа АВТОВАЗа нет, зелёный — открыт,
+     красный — закрыт/не открыт), без дублирования кода. Подключение
+     transport-ops.css — классы zak-pto-item. -->
+<!-- ✅ [ПОСТАВКА 240] колонка «Заказы ПТО» УДАЛЕНА из таблицы «Перевозки
+     (группировка: дата + гос. номер)»: раскраска требовала по запросу
+     к порталу АВТОВАЗа на каждый заказ — отчёт из десятков строк давал
+     ДО СОТНИ одновременных запросов от одного клиента (дорогая
+     операция). Заказы ПТО остаются только на форме: перечень «Заказы
+     ПТО по выбранным параметрам» и «Заказы ПТО:» карточек операций —
+     состояния запрашиваются по заказам ВЫБРАННОЙ строки. Открытый
+     заказ: состояние «2» ИЛИ «0» (условие заказчика, [240]). -->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Оплата перевозок</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../resizer.css">
+  <!-- ✅ [239] классы раскраски заказов ПТО (.zak-pto-cell/.zak-pto-item) -->
+  <link rel="stylesheet" href="../transport-ops.css">
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <h1>💰 Оплата перевозок</h1>
+      <div id="toast" class="toast hidden"></div>
+      <button class="btn btn-sm" id="btnRefresh" title="Перезагрузить отчёт по текущим фильтрам">⟳ Обновить</button>
+    </header>
+
+    <!-- Панель фильтров (только чтение данных — фильтруют отчёт) -->
+    <!-- ✅ [239] «Фирма» и «Фирма перевозчик» — КОМБОБОКСЫ: список = все
+         фирмы из таблицы транспортных операций; при вводе список
+         фильтруется по содержимому (initSelectCombo — тот же механизм,
+         что у комбобоксов «Редактора транспортных операций») -->
+    <div class="filter-section" title="Фильтры отчёта: № СЗ на транспорт, фирма, фирма перевозчик, стоимость и ДИАПАЗОН дат отгрузки. Перевозки обеих направлений группируются по дате отгрузки и гос. номеру машины; стоимости в группе не суммируются — совпадают, иначе выводится список цен">
+      <div class="filter-row">
+        <label class="filter-label">№ СЗ на транспорт:</label>
+        <input type="text" id="fltSzNomer" class="filter-input" placeholder="фрагмент номера" style="max-width: 160px;">
+        <label class="filter-label">Фирма:</label>
+        <span class="combo" id="fltFirmaCombo" style="position: relative; display: inline-block; max-width: 220px;">
+          <input type="text" id="fltFirma" class="filter-input" autocomplete="off" placeholder="— выберите или введите —" style="max-width: 220px;">
+          <div class="combo-list" id="fltFirmaList" hidden></div>
+        </span>
+        <label class="filter-label">Фирма перевозчик:</label>
+        <span class="combo" id="fltFirmaPerevozkiCombo" style="position: relative; display: inline-block; max-width: 220px;">
+          <input type="text" id="fltFirmaPerevozki" class="filter-input" autocomplete="off" placeholder="— выберите или введите —" style="max-width: 220px;">
+          <div class="combo-list" id="fltFirmaPerevozkiList" hidden></div>
+        </span>
+        <label class="filter-label">Стоимость:</label>
+        <input type="text" id="fltStoimost" class="filter-input" placeholder="руб. (точно)" style="max-width: 110px;">
+        <label class="filter-label">Дата отгрузки:</label>
+        <span style="font-size: 12px; color: var(--muted);">от</span>
+        <input type="date" id="fltDateFrom" class="filter-input" style="max-width: 150px;">
+        <span style="font-size: 12px; color: var(--muted);">до</span>
+        <input type="date" id="fltDateTo" class="filter-input" style="max-width: 150px;">
+        <button class="btn btn-sm btn-danger" id="btnClearFilters" title="Сбросить фильтры" style="padding: 4px 10px;">✖</button>
+      </div>
+    </div>
+
+    <!-- Таблица (слева) + форма (справа), стандартный вертикальный ресайз -->
+    <div class="panel vertikal">
+      <div class="table-panel">
+        <div class="toolbar">
+          <h3 class="table-title" title="Перевозки обеих направлений, сгруппированные по дате отгрузки и гос. номеру машины. Стоимость — одна (цены операций совпадают) или список цен (различаются — возможна ошибка в данных). ✅ [240] колонки «Заказы ПТО» в таблице нет: состояния заказов запрашиваются у портала АВТОВАЗа только для ВЫБРАННОЙ строки — на форме справа">Перевозки (группировка: дата + гос. номер)</h3>
+          <span id="groupsCount" style="font-size: 12px; color: var(--muted); align-self: center;"></span>
+        </div>
+        <div id="groupsTable" class="vtable-container"></div>
+      </div>
+
+      <div class="resizer" title="Потяните, чтобы изменить ширину формы"></div>
+
+      <!-- ✅ [238] form-wide — фиксированная ширина формы (520px, как на
+           «Транспортных операциях»): иначе width:100% вытесняет таблицу -->
+      <div class="form-panel form-wide">
+        <h4 id="payFormTitle" style="margin: 0 0 8px; color: var(--primary); border-bottom: 1px solid var(--border); padding-bottom: 4px;">Параметры перевозки</h4>
+
+        <!-- Сводка группы (все поля readonly — страница просмотрная) -->
+        <fieldset>
+          <legend>Перевозка (сводка по группе)</legend>
+          <div class="form-grid">
+            <label>Даты отправки груза:
+              <input type="text" id="payOtruzkaData" readonly placeholder="выберите перевозку в таблице">
+            </label>
+            <label>Направление:
+              <input type="text" id="payNapravlenie" readonly placeholder="—">
+            </label>
+            <label style="grid-column: 1/-1">Перечень фирм:
+              <input type="text" id="payFirmy" readonly placeholder="—">
+            </label>
+            <label style="grid-column: 1/-1">Перечень наименований деталей:
+              <textarea id="payDetali" readonly rows="3" placeholder="—"></textarea>
+            </label>
+            <label>Гос. номер:
+              <input type="text" id="payGosN" readonly placeholder="—">
+            </label>
+            <label>Марка ТС:
+              <input type="text" id="payMarkaTC" readonly placeholder="—">
+            </label>
+            <label>ФИО водителя:
+              <input type="text" id="payFioVodit" readonly placeholder="—">
+            </label>
+            <label>Фирма перевозчик:
+              <input type="text" id="payFirmaPerevozki" readonly placeholder="—">
+            </label>
+            <label style="grid-column: 1/-1" id="payStoimostLbl" title="Стоимости операций группы не суммируются: совпадают — одно значение; различаются — список цен (признак возможной ошибки в данных)">
+              Стоимость (без НДС/с НДС):
+              <input type="text" id="payStoimost" readonly placeholder="—">
+            </label>
+            <label>ШПЗ:
+              <input type="text" id="payShPZ" readonly placeholder="—">
+            </label>
+            <label>Передел:
+              <input type="text" id="payPeredel" readonly placeholder="—">
+            </label>
+            <!-- ✅ [239] «Заказы ПТО по выбранным параметрам» — ПЕРЕЧЕНЬ
+                 раскрашенных заказов (ОБЩАЯ функция zak-pto-statuses.js,
+                 та же, что в редакторе транспортных операций): зелёный —
+                 открыт (SIPORA «2»), красный — не открыт, серый — ответа
+                 сервера АВТОВАЗа нет; расклад — в тултипе заказа -->
+            <label style="grid-column: 1/-1">Заказы ПТО по выбранным параметрам:
+              <div id="payZakPtoBox" class="zak-pto-list-box" style="display: none;">
+                <div class="zak-pto-list" id="payZakPtoList"></div>
+              </div>
+              <div id="payZakPtoEmpty" style="color: var(--muted); font-size: 12.5px; padding: 2px 0;">—</div>
+            </label>
+            <label style="grid-column: 1/-1">№ СЗ на транспорт:
+              <input type="text" id="paySzTransport" readonly placeholder="—">
+            </label>
+            <label>Операций в группе:
+              <input type="text" id="payOpsCount" readonly placeholder="—">
+            </label>
+          </div>
+        </fieldset>
+
+        <!-- Детали: каждая операция группы отдельно -->
+        <fieldset>
+          <legend>Операции группы (подробно)</legend>
+          <div id="payOpsList" class="pay-ops-list">
+            <div class="pay-ops-empty">Выберите перевозку в таблице слева</div>
+          </div>
+        </fieldset>
+      </div>
+    </div>
+  </div>
+
+  <style>
+    /* ✅ [ПОСТАВКА 238] карточки операций группы (форма справа, только просмотр) */
+    .pay-ops-list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+    .pay-ops-empty { color: var(--muted); font-size: 13px; padding: 8px 4px; }
+    .pay-op-card {
+      border: 1px solid var(--border); border-radius: 6px;
+      background: #fff; padding: 8px 10px; font-size: 12.5px; line-height: 1.45;
+    }
+    .pay-op-card .pay-op-head {
+      font-weight: 600; color: #14304f; margin-bottom: 4px;
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline;
+    }
+    .pay-op-card .pay-op-head .pay-op-num { color: var(--muted); font-weight: 400; }
+    .pay-op-card .pay-op-row { color: #3a4756; }
+    .pay-op-card .pay-op-row b { color: #14304f; font-weight: 600; }
+    .pay-op-card .pay-op-price.mismatch { color: #cc0000; font-weight: 700; }
+    #payStoimost.mismatch { color: #cc0000; font-weight: 700; }
+    #payStoimostLbl.mismatch legend-hint { color: #cc0000; }
+    /* ✅ [239] заказы ПТО в карточках операций — чипы как в перечне
+       (блок .zak-pto-item из transport-ops.css); перечень на карточке */
+    .pay-op-card .pay-op-zaks { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; }
+  </style>
+
+  <script type="module" src="../js/app-transport-payment.js"></script>
+</body>
+</html>
