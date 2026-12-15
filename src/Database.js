@@ -1069,10 +1069,12 @@ class Database {
                     id TEXT PRIMARY KEY,
                     id_braka TEXT NOT NULL,                 -- брак (→ грузовая позиция)
                     nomer_zamera TEXT NOT NULL,             -- номер замера (с карты)
-                    data_zamera TEXT,                       -- дата замера (с карты)
+                    data_zamera TEXT,                       -- дата замера (по умолчанию — текущая)
                     tip_karty TEXT NOT NULL DEFAULT 'poshtuchnaya'
                             CHECK (tip_karty IN ('poshtuchnaya','gruppovaya')),
-                    kolvo_sht INTEGER,                      -- поштучная: сколько шт в карте
+                    kolvo_sht INTEGER,                      -- поштучная: 1; групповая: размер выборки
+                    zakaz_pto TEXT DEFAULT '',              -- [ПОСТАВКА 070] заказ ПТО (карта)
+                    kommentariy_kontrolera TEXT DEFAULT '', -- [ПОСТАВКА 070] комментарий контролёра (карта)
                     file_name TEXT,                         -- скан карты
                     file_path TEXT,
                     file_type TEXT,
@@ -1084,6 +1086,40 @@ class Database {
                     FOREIGN KEY(id_braka) REFERENCES braki(id_braka) ON DELETE CASCADE
                 )`);
                 this.db.run(`CREATE INDEX IF NOT EXISTS idx_zk_brak ON zamery_karty(id_braka)`);
+
+                // ================================================================
+                // [ПОСТАВКА 070] НОВАЯ ФИЛОСОФИЯ ОТК (стр. 10 «Приемка ОТК»)
+                // ================================================================
+                // Контролируем НЕ брак, а САМ ФАКТ прохождения ОТК деталей,
+                // пришедших на ПТО со статусом готового изделия.
+                // • braki.vid_kontrola — тип контроля записи (один из двух,
+                //   для одной позиции/записи НЕ может быть оба типа):
+                //     'pozytucheznyy' — подетальный: на КАЖДУЮ деталь может быть
+                //        несколько карт замеров, в каждой «Детали, шт» = 1;
+                //     'vyborochnyy'   — партионный (выборка): групповые карты,
+                //        в каждой «Детали, шт» = количество выборки
+                //        (braki.kolvo_vyrazki).
+                // • braki.zabrakovano_sht заполняется АВТОМАТОМ при создании:
+                //     pozytucheznyy → кол-во поштучных карт (= число деталей),
+                //     vyborochnyy   → kolvo_vyrazki (вся выборка бракуется сразу).
+                //   Изначально после замеров в брак попадают ВСЕ контролируемые
+                //   детали; технолог принимает решение ПО КАЖДОЙ КАРТЕ ЗАМЕРОВ
+                //   ('godnoe'/'brak') — количество брака корректируется,
+                //   допущено = проконтролировано − забрано.
+                // • otk_prinyat_bez_braka = 1 — операция ОТК закрыта кнопкой
+                //   «Принять без брака» (без карт замеров и без записи брака).
+                // Миграция для существующих БД:
+                // ВАЖНО: CHECK в ALTER TABLE ADD COLUMN SQLite запрещён —
+                // допустимость значений vid_kontrola контролируется на уровне
+                // brakiRoutes (бэкенд) и UI (фронт).
+                ensureCol('braki', 'vid_kontrola', "TEXT DEFAULT 'pozytucheznyy'");
+                ensureCol('braki', 'kolvo_vyrazki', 'INTEGER');
+                ensureCol('braki', 'otk_prinyat_bez_braka', 'INTEGER DEFAULT 0');
+                ensureCol('zamery_karty', 'zakaz_pto', "TEXT DEFAULT ''");
+                ensureCol('zamery_karty', 'kommentariy_kontrolera', "TEXT DEFAULT ''");
+                // Данные Деталей в карте, шт: поштучная карта — всегда 1
+                this.db.run(`UPDATE zamery_karty SET kolvo_sht = 1 WHERE tip_karty = 'poshtuchnaya' AND (kolvo_sht IS NULL OR kolvo_sht <> 1)`);
+                console.log('[Database] ✅ [ПОСТАВКА 070] миграция схемы ОТК выполнена');
 
                 // ================================================================
                 // БЛОК 10: ФАКТ ВЫПОЛНЕНИЯ МАРШРУТА ПО ПАРТИИ (НОВАЯ ТАБЛИЦА!)
